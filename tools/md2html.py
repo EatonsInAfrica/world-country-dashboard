@@ -5,11 +5,13 @@ with indented continuation paragraphs), | tables, ---, **bold**, *italic*, `code
 Anchors follow GitHub's rules, so links like (#whats-new) work the same here and on GitHub.
 Stops with an error on a link to a missing heading, so the page is never published with a broken link.
 
-Usage: python3 tools/md2html.py USER-GUIDE.md user-guide.html
+Usage: python3 tools/md2html.py USER-GUIDE.md user-guide.html [dashboard-file]
+       dashboard-file is what "Open the dashboard" links to (default world-dashboard.html).
 """
 import html, re, sys
 
 src, dst = sys.argv[1], sys.argv[2]
+dash = sys.argv[3] if len(sys.argv) > 3 else 'world-dashboard.html'
 lines = open(src, encoding='utf-8').read().replace('\r', '').split('\n')
 
 def plain(s):
@@ -166,7 +168,7 @@ page = f'''<!doctype html>
 <header class="appbar">
   <div class="inner">
     <div><div class="name">World Country Dashboard</div><div class="tag">User guide</div></div>
-    <a class="hbtn" href="world-dashboard.html">Open the dashboard</a>
+    <a class="hbtn" href="{html.escape(dash)}">Open the dashboard</a>
   </div>
 </header>
 <main>
