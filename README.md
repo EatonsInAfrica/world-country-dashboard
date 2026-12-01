@@ -1,0 +1,115 @@
+# World Country Dashboard
+
+A single-page world map that shows any World Bank World Development Indicators (WDI) statistic by country. It always pulls each country's latest available value.
+
+Open `world-dashboard.html` in a browser. It needs an internet connection; no install or server is required.
+
+**New users: start with [USER-GUIDE.md](USER-GUIDE.md)**, which covers a first map in 5 minutes, everyday tasks, reading the data carefully, worked examples, and what's new.
+
+## Data
+
+- **Source:** World Bank Open Data API, WDI (source 2), about 1,500 statistics, 217 economies. Fetched live on every load.
+- **Year: Latest (default):** each country's most recent non-empty year (`mrnev=1`). Years differ by country.
+- **Year: a chosen year ("as of"):** each country's most recent value from that year or up to 19 years before it (a 20-year window). The page downloads the full history (1960 to now) for the statistics shown, in the background after the map appears. The Year list offers only years where at least one country has a value, with "reported" (value for that exact year) and "shown" (on the map, including older values) counts for the countries in the current Show selection.
+- **Revisions:** values for past years are the World Bank's current figures, which may differ from figures published at the time.
+- **Combined statistics:** calculated in the page. For each country, the page uses the latest year (within 20 years, ending at the chosen year if there is one) where both statistics have a value. These are not World Bank figures.
+
+## Design decisions
+
+| Decision | Choice | Reason |
+|---|---|---|
+| Past years | "As of" a chosen year, with a 20-year look-back, not "exact year only" | Matches the Latest rule and the Combine/Advanced year rule; exact-year maps leave large gaps for survey data. The list's "reported" count shows how many countries have that exact year |
+| Showing old data | Diagonal stripes: solid for latest or 1 year behind, sparse stripes for 2–4 years, dense stripes for 5+ years | Fading lightened colors and was confused with low values (v0.1.0) |
+| Color | Single-hue blue, light to dark (dataviz reference palette) | Shows magnitude; reversed in dark mode |
+| Somaliland | Shaded with Somalia | World Bank reports Somalia as one economy |
+| Jersey and Guernsey | Shown as the Channel Islands | World Bank reporting unit |
+| Taiwan, Western Sahara, Northern Cyprus | No data | Not reported separately by the World Bank |
+| Tuvalu, Gibraltar | Table only | No shape in the 1:50m map |
+
+Boundaries are illustrative and do not imply any position on disputed territory.
+
+## Dependencies (pinned versions, loaded from cdn.jsdelivr.net)
+
+- d3@7.9.0, topojson-client@3.1.0
+- world-atlas@2.0.2 (Natural Earth 1:50m)
+- i18n-iso-countries@7.11.3 (to convert map country codes to World Bank codes)
+
+## Changelog
+
+### v0.5.1 (2026-11-30)
+- Export file names add the year after shortening the statistic's name, so a long name no longer cuts off "as-of-2015"
+- USER-GUIDE.md: "Look at an earlier year" section, plus Year updates to the first-map steps, sharing, CSV notes, reading carefully, the year rule, an idea to try, quick reference, troubleshooting and the Glossary
+
+### v0.5.0 (2026-11-30)
+- **Year** selector (Latest, or any year with data) with ◀ ▶ step buttons, on all three tabs. A chosen year means "as of": each country's newest value from that year or up to 19 years before; Combine/Advanced use the same 20-year window ending at that year
+- The year list is built from each statistic's full history (downloaded in the background after the map appears), so it offers only years with data, with "reported" and "shown" counts that follow the Show selection
+- Data age (stripes, tooltip, table, legend) is measured from the chosen year; the stats line reads "As of" and "With <year> data"
+- The year is saved in the link (`year=2015`), shown in the title ("… (as of 2015)") and file names, and stated in the CSV (Year, Year rule, Revisions rows; `years_behind_<year>` column) and the image footer. Reset returns to Latest
+- Changing the statistic keeps the chosen year and display settings. The year list switches to "Loading years…" as soon as the new statistic starts loading. If the new statistic has no data as of that year, the year moves to the nearest year with data, with a note saying so (found in testing: 1960 kept after switching from population to births attended, SH.STA.BRTC.ZS)
+- World Bank requests give up after 60 s and try the JSONP fallback (45 s), so a stalled connection ends in an error message instead of loading forever
+- Tested in headless Chrome with live data: population (2015, step ◀ ▶), poverty $3.00 a day as of 2015 by link (5 countries checked by hand against the raw series, including India falling back to 2011), population ÷ land area as of 2005, the refugee preset as of 2010, CSV and SVG text, Reset
+
+### v0.4.3 (2026-11-28)
+- Second cold test (headless Chrome, live data): fixes below
+- Scale buttons: removed the group rule that blocked hover (and doubled the fading), so the greyed-out reason now shows
+- Two-sided automatic middle value is recomputed from the map on screen until a user, preset, link or saved view sets it (previously it could take the median of the previous map, e.g. population)
+- Links save a chosen middle value even when it is 0; older two-sided links without a center keep 0
+- Links omit the outlier comparison (outScope) when outliers are off
+- Guide fixes: summary-line and stripes examples, country spellings, presets keep earlier statistics, UNRWA recipe needs Missing = 0 on A, Venezuela, health-spending check, Glossary terms
+
+### v0.4.2 (2026-11-28)
+- Two-sided colors: the first switch sets the middle value to the median of the countries shown (3 significant figures, with a note), unless a user entry, preset, link or saved view set it
+- Automatic two-sided range: colors stay symmetric, but the legend bar (page and exports) stops at the actual lowest and highest values, so no impossible ends; a typed range is shown in full
+- Scale buttons greyed out (aria-disabled, with a hover reason) for Two-sided colors and Data year; the "Log/Rank ignored" note is removed
+
+### v0.4.1 (2026-11-28)
+- USER-GUIDE.md: user guide (first map, everyday tasks, reading carefully, worked examples, glossary, what's new), revised after a cold walkthrough by a fresh Claude instance
+- Search ranks exact name/code matches, then names starting with the query, ahead of topic-only matches (Enter picks the top result)
+- Formulas accept typographic − × ÷ ≥ ≤ ≠ and lowercase letters; clear messages for unbalanced brackets, a disallowed character, and "and"/"or"
+- Advanced tab notes statistics chosen but unused in the formula or filter (they still remove countries); the "changes not shown yet" message now says whether the edited formula is valid
+- Missing = 0 tooltip now matches the rule (no value at all in the 20-year window); CSV "Dashboard view" row says how to reopen the view (the full local file address is left out to avoid exposing folder paths)
+- Exported images keep "letter = code" together when the formula wraps
+
+### v0.4.0 (2026-11-28)
+- CSV download of the current view: metadata rows (source, year rule, update date, outlier settings, dashboard link), one "A = …" row per statistic, value columns headed by letter and code, and blank-treated-as-0 columns for Advanced views
+- Advanced calculation allows up to 12 statistics (A–L); a caution appears above 6
+- SVG, PNG (2400 px) and All (.zip) map export with title, formula, legend, source and notes; images always use light colors; the world view is cropped to the land and the zoom is kept
+- SVG, PNG and CSV from one export share the same name and date-time; the CSV and image show local time with its UTC offset, e.g. "2026-11-28 11:47 (UTC+2)"
+- Reopened links with a region selected zoom to that region
+
+### v0.3.0 (2026-11-27)
+- Every display setting is saved in the page address (scale, colors, stripes, outliers, region selection, table sort, zoom); older links still open
+- Outlier note gets a "See the list below the map" button; Data year view explains why flags are hidden
+- "Show" dropdown limits the map, colors, stats, outliers and table to one World Bank region and zooms to it
+
+### v0.2.3 (2026-11-27)
+- "Flag outliers" option: robust z (distance from the median ÷ 1.4826 × MAD), log scale when all values are positive, threshold 3 by default
+- Compare with the world or with each country's World Bank region; regions with fewer than 8 countries with data are not assessed and are listed
+- Flagged countries outlined on the map, explained on hover, and listed in a sorted table (hover a row to find the country)
+- Known limits: settings not saved in links; World Bank regions group North Africa with the Middle East, Afghanistan and Pakistan
+
+### v0.2.2 (2026-11-27)
+- Combine tab: once mapped, changing the operation, multiplier or either statistic recalculates immediately
+- Combine tab: "Swap A and B" button under the operation
+- Advanced tab: "Map it" turns orange ("changes not shown yet") when the builder no longer matches the map
+
+### v0.2.1 (2026-11-26)
+- Linear and two-sided color ranges ignore the top and bottom 2% of countries when a few extremes would wash out the rest; outliers drawn in the end colors, labelled ≤ / ≥, and named in a note
+- "Switch to Log / Rank" button when a statistic is very uneven (95th percentile more than 8× the median)
+
+### v0.2.0 (2026-11-26)
+- "Advanced calculation" tab: up to six statistics (A–F), typed formula, optional filter, presets (share %, log balance, % of, per 1,000, % difference, refugee balance example)
+- "Missing = 0" per statistic, applied only when a country has no value at all for that statistic in the 20-year window; filled values starred/italic
+- Two-sided (blue–gray–red) colors with a chosen middle value and optional range, on all tabs
+- Formula checker accepts only arithmetic on A–F and a fixed list of math functions
+- JSONP fallback when the World Bank API omits the CORS header (seen intermittently 2026-11-26)
+- Refugee example caveats: Venezuela origin understated (no origin version of "other people in need of international protection"); West Bank and Gaza and Myanmar have no UNHCR hosted figure, treated as 0; Russia hosted figure falls from ~1.23M (2023) to ~10k (2024), likely a reclassification in the source
+
+### v0.1.0 (2026-11-26)
+- World map of any WDI statistic, with search, topic browser and suggested starting points
+- Stripes for data 2+ years behind the latest year; "Color by data year" view
+- Linear, log and rank color scales
+- Combine two statistics (÷ × − +) with an optional multiplier; same-year rule per country
+- Sortable table including economies too small to see on the map
+- Links reopen the same view (statistic or combined formula saved in the page address)
+- Header with Browse datasets and Reset

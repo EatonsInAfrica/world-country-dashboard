@@ -1,0 +1,1642 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>World Country Dashboard</title>
+<!--
+  World Country Dashboard
+  Data: World Bank Open Data API, World Development Indicators (source 2).
+  Year = Latest (default):
+    One statistic: each country's most recent non-empty value (mrnev=1).
+    Combine / Advanced: last 20 years of each series; per country, the latest year where every statistic
+    the country reports has a value ("Missing = 0" statistics with no value at all for a country count as 0).
+  Year = a chosen year Y ("as of"): the full history is downloaded and the same rules apply, limited to Y-19..Y.
+  Map: Natural Earth 1:50m via world-atlas@2.0.2; ISO numeric -> ISO3 via i18n-iso-countries@7.11.3.
+  Nothing is stored in this file except code; the indicator list is cached in the browser for 24h.
+-->
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  :root {
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --nodata: #e4e4e4; --accent: #257de0; --accent-ink: #1757ac;
+    --header: #0e3d7e; --header-ink: #ffffff; --header-ink-2: #cce3fd;
+    --warn-bg: #fff6e0; --warn-ink: #6b4a00; --info-bg: #eaf3fe; --info-ink: #0e3d7e; --err-ink: #b5272a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+      --grid: #303030; --axis: #474747; --nodata: #2e2e2e; --accent: #338ced; --accent-ink: #84b9f3;
+      --header: #10233d; --header-ink: #efefef; --header-ink-2: #9dc8f7;
+      --warn-bg: #2b2210; --warn-ink: #f2cf7a; --info-bg: #10233d; --info-ink: #b6d5f8; --err-ink: #f07a77;
+    }
+  }
+  :root[data-theme="dark"] {
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+    --grid: #303030; --axis: #474747; --nodata: #2e2e2e; --accent: #338ced; --accent-ink: #84b9f3;
+    --header: #10233d; --header-ink: #efefef; --header-ink-2: #9dc8f7;
+    --warn-bg: #2b2210; --warn-ink: #f2cf7a; --info-bg: #10233d; --info-ink: #b6d5f8; --err-ink: #f07a77;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  /* Header */
+  header.appbar { position: sticky; top: 0; z-index: 40; background: var(--header); color: var(--header-ink); }
+  header.appbar .inner { max-width: 1280px; margin: 0 auto; padding: 10px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+  header.appbar h1 { font-size: 19px; margin: 0; }
+  header.appbar .tag { color: var(--header-ink-2); font-size: 12px; }
+  header.appbar .actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+  .hbtn { font: inherit; font-size: 13px; color: var(--header-ink); background: transparent; border: 1px solid color-mix(in srgb, var(--header-ink) 45%, transparent);
+          border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  .hbtn:hover { background: color-mix(in srgb, var(--header-ink) 12%, transparent); }
+  .hbtn[aria-pressed="true"] { background: var(--header-ink); color: var(--header); }
+  main { max-width: 1280px; margin: 0 auto; padding: 16px; }
+  .sub { color: var(--ink-2); margin: 0 0 14px; font-size: 13px; }
+  .card, #title { scroll-margin-top: 84px; } /* keep scrolled-to sections clear of the sticky header */
+  .card { background: var(--surface); border: 1px solid var(--grid); border-radius: 8px; padding: 14px; margin-bottom: 14px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: flex-end; margin-top: 12px; }
+  .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .field label, .lbl { font-size: 12px; color: var(--ink-2); }
+  .grow { flex: 1 1 320px; }
+  .picker { position: relative; }
+  input[type=search], input[type=text], input[type=number], select { font: inherit; color: var(--ink); background: var(--surface);
+        border: 1px solid var(--axis); border-radius: 6px; padding: 7px 9px; width: 100%; }
+  input.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  input.bad { border-color: var(--err-ink); }
+  .seg { display: inline-flex; border: 1px solid var(--axis); border-radius: 6px; overflow: hidden; }
+  .seg button { font: inherit; background: var(--surface); color: var(--ink-2); border: 0; padding: 7px 11px; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--axis); }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .seg button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--grid); }
+  .tabs button { font: inherit; font-weight: 600; background: none; border: 0; border-bottom: 3px solid transparent; color: var(--ink-2); padding: 6px 12px; cursor: pointer; }
+  .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+  .btn { font: inherit; font-weight: 600; background: var(--accent); color: #fff; border: 0; border-radius: 6px; padding: 8px 16px; cursor: pointer; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.attn { background: #f2a600; color: #0b0b0b; } /* reference palette yellow; dark text for contrast */
+  .btn.ghost { background: none; color: var(--accent-ink); border: 1px solid var(--axis); font-weight: 500; padding: 4px 9px; font-size: 12px; }
+  .yearbox { display: inline-flex; gap: 4px; align-items: stretch; }
+  .yearbox select { width: auto; max-width: 240px; }
+  .results { position: absolute; z-index: 20; top: 100%; left: 0; right: 0; max-height: 360px; overflow: auto;
+             background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; margin-top: 2px; display: none; }
+  .results div { padding: 6px 10px; cursor: pointer; border-bottom: 1px solid var(--grid); }
+  .results div:hover, .results div.active { background: var(--page); }
+  .results small { color: var(--ink-2); display: block; font-size: 11px; }
+  .chosen { font-size: 12px; color: var(--ink-2); min-height: 17px; }
+  .chosen b { color: var(--ink); font-weight: 600; }
+  .combo-row { display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: start; }
+  .combo-op { padding-top: 20px; }
+  .combo-op select { width: auto; font-size: 18px; padding: 4px 8px; }
+  @media (max-width: 760px) { .combo-row { grid-template-columns: 1fr; } .combo-op { padding-top: 0; } }
+  #formula { font-size: 13px; color: var(--ink-2); flex: 1 1 300px; }
+  #formula b { color: var(--ink); }
+  /* Advanced */
+  .slot-row { display: grid; grid-template-columns: 34px 1fr auto auto; gap: 10px; align-items: start; padding: 8px 0; border-bottom: 1px solid var(--grid); }
+  .slot-row .letter { width: 30px; height: 30px; border-radius: 6px; background: var(--accent); color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; margin-top: 2px; }
+  .slot-row label.zero { font-size: 12px; color: var(--ink-2); display: flex; gap: 5px; align-items: center; margin-top: 8px; white-space: nowrap; }
+  .slot-row .rm { margin-top: 4px; }
+  @media (max-width: 640px) { .slot-row { grid-template-columns: 34px 1fr; } .slot-row label.zero, .slot-row .rm { grid-column: 2; margin-top: 0; } }
+  #advMsg { flex: 1 1 300px; font-size: 13px; color: var(--ink-2); }
+  #advMsg.err { color: var(--err-ink); }
+  .help { margin-top: 12px; font-size: 13px; }
+  .help summary { font-weight: 600; font-size: 13px; }
+  .help code { background: var(--page); padding: 1px 4px; border-radius: 3px; }
+  .help ul { margin: 6px 0; padding-left: 20px; }
+  .divopt[hidden] { display: none; }
+  #current { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-top: 12px; padding: 10px 12px;
+             border-left: 4px solid var(--accent); background: var(--page); border-radius: 4px; }
+  #current .lbl { text-transform: uppercase; letter-spacing: .04em; }
+  #currentName { font-size: 18px; font-weight: 650; }
+  #currentCode { font-size: 12px; color: var(--ink-2); word-break: break-all; }
+  #current.loading #currentName::after { content: ' — loading…'; color: var(--ink-2); font-weight: 400; }
+  #current.flash { animation: flash 1.2s ease-out; }
+  @keyframes flash { from { background: color-mix(in srgb, var(--accent) 25%, var(--page)); } to { background: var(--page); } }
+  /* Browse */
+  #browse[hidden] { display: none; }
+  .browse-head { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
+  .browse-head h2 { font-size: 16px; margin: 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 12px; }
+  .chip { font: inherit; font-size: 12px; background: var(--page); color: var(--ink); border: 1px solid var(--grid); border-radius: 999px; padding: 4px 10px; cursor: pointer; }
+  .chip:hover { border-color: var(--accent); }
+  .topics { columns: 2 380px; column-gap: 24px; }
+  .topics details { break-inside: avoid; margin-bottom: 6px; border-bottom: 1px solid var(--grid); padding-bottom: 6px; }
+  .topics summary { cursor: pointer; font-weight: 600; }
+  .topics summary span { color: var(--ink-2); font-weight: 400; font-size: 12px; }
+  .ilist { max-height: 320px; overflow: auto; margin-top: 6px; }
+  .irow { display: flex; gap: 8px; align-items: baseline; padding: 4px 2px; border-top: 1px solid var(--grid); font-size: 13px; }
+  .irow .nm { flex: 1; cursor: pointer; }
+  .irow .nm:hover { color: var(--accent-ink); text-decoration: underline; }
+  .irow small { color: var(--ink-2); font-size: 11px; }
+  .irow .slot, .irow .addcalc { display: none; gap: 4px; }
+  body.combo-mode .irow .slot { display: inline-flex; }
+  body.adv-mode .irow .addcalc { display: inline-flex; }
+  /* Map card */
+  #title { font-size: 17px; margin: 0 0 4px; }
+  #meta { color: var(--ink-2); font-size: 12px; word-break: break-word; }
+  .stats { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 10px; font-size: 13px; }
+  .stats b { font-variant-numeric: tabular-nums; }
+  .warn { background: var(--warn-bg); color: var(--warn-ink); border-radius: 6px; padding: 8px 10px; font-size: 13px; margin-top: 10px; }
+  .info { background: var(--info-bg); color: var(--info-ink); border-radius: 6px; padding: 8px 10px; font-size: 13px; margin-top: 10px; }
+  .mapwrap { position: relative; margin-top: 10px; }
+  #map svg { display: block; width: 100%; height: auto; }
+  #map .country { stroke: var(--surface); stroke-width: 0.5; vector-effect: non-scaling-stroke; }
+  #map .country.nd-outline { stroke: var(--axis); }
+  #map .country.outside { stroke: var(--grid); }
+  #map .country:hover { stroke: var(--ink); stroke-width: 1.5; }
+  #map .hatch { pointer-events: none; }
+  #map .flag { fill: none; stroke: none; pointer-events: none; vector-effect: non-scaling-stroke; }
+  #map .flag.on { stroke: var(--ink); stroke-width: 2.2; }
+  #map .flag.hl { stroke: var(--accent); stroke-width: 3.5; }
+  .outopt[hidden] { display: none; }
+  #outBox { margin-top: 12px; scroll-margin-top: 84px; }
+  #outBox h3 { font-size: 14px; margin: 0 0 4px; }
+  #outBox .tablewrap { max-height: 320px; margin-top: 6px; }
+  #outBox tr { cursor: default; }
+  #outBox tr:hover td { background: var(--page); }
+  .dir-hi { color: var(--err-ink); font-weight: 600; }
+  .dir-lo { color: var(--accent-ink); font-weight: 600; }
+  #mapLoading { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; z-index: 5; text-align: center; padding: 16px;
+                background: color-mix(in srgb, var(--surface) 70%, transparent); font-size: 16px; font-weight: 600; }
+  .mapwrap.loading #mapLoading { display: flex; }
+  #zoomReset { position: absolute; top: 6px; right: 6px; z-index: 4; font: 12px system-ui, sans-serif; color: var(--ink-2);
+               background: var(--surface); border: 1px solid var(--axis); border-radius: 4px; padding: 3px 8px; cursor: pointer; }
+  #tooltip { position: fixed; z-index: 50; pointer-events: none; display: none; background: var(--surface); color: var(--ink);
+             border: 1px solid var(--axis); border-radius: 6px; padding: 7px 10px; font-size: 13px; box-shadow: 0 2px 8px rgba(0,0,0,.15); max-width: 320px; }
+  #tooltip .t-val { font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  #tooltip .t-sub { color: var(--ink-2); font-size: 12px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px 28px; align-items: flex-start; margin-top: 8px; font-size: 12px; color: var(--ink-2); }
+  .legend svg { display: block; overflow: visible; }
+  .legend text { fill: var(--ink-2); font-size: 11px; }
+  .legend .ends { display: flex; justify-content: space-between; width: 300px; font-weight: 600; color: var(--ink); }
+  .age-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+  .age-legend span { display: inline-flex; align-items: center; gap: 5px; }
+  details summary { cursor: pointer; font-weight: 600; }
+  .note { color: var(--ink-2); font-size: 13px; white-space: pre-wrap; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--grid); }
+  th { cursor: pointer; color: var(--ink-2); font-weight: 600; position: sticky; top: 0; background: var(--surface); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .tablewrap { max-height: 480px; overflow: auto; margin-top: 10px; }
+  .stale { color: var(--ink-2); }
+  .filled { color: var(--ink-2); font-style: italic; }
+  #status { font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<header class="appbar">
+  <div class="inner">
+    <div>
+      <h1>World Country Dashboard</h1>
+      <div class="tag">World Bank · World Development Indicators · live · <span id="status">loading…</span></div>
+    </div>
+    <div class="actions">
+      <button class="hbtn" id="browseBtn" aria-pressed="false" aria-controls="browse">Browse datasets</button>
+      <button class="hbtn" id="resetBtn" title="Back to the default map and settings">Reset</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="card">
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tabSingle" data-tab="single" aria-selected="true">One statistic</button>
+      <button role="tab" id="tabCombo" data-tab="combo" aria-selected="false">Combine two statistics</button>
+      <button role="tab" id="tabAdv" data-tab="adv" aria-selected="false">Advanced calculation</button>
+    </div>
+
+    <div id="panelSingle">
+      <div class="controls">
+        <div class="field grow picker">
+          <label for="search">Search ~1,500 statistics by name, topic or code — or use <b>Browse datasets</b> above</label>
+          <input type="search" id="search" placeholder="e.g. population, literacy, GDP per capita, SP.POP.TOTL" autocomplete="off">
+          <div class="results" id="results" role="listbox"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="panelCombo" hidden>
+      <div class="controls" style="display:block">
+        <div class="combo-row">
+          <div class="field picker">
+            <label for="searchA">Statistic A</label>
+            <input type="search" id="searchA" placeholder="Search, e.g. GDP (current US$)" autocomplete="off">
+            <div class="results" id="resultsA"></div>
+            <div class="chosen" id="chosenA">Not chosen</div>
+          </div>
+          <div class="field combo-op">
+            <label for="op" class="lbl">Operation</label>
+            <select id="op">
+              <option value="div">÷</option><option value="mul">×</option><option value="sub">−</option><option value="add">+</option>
+            </select>
+            <button class="btn ghost" id="swapAB" type="button" title="Swap statistic A and statistic B" disabled>⇄ Swap A and B</button>
+          </div>
+          <div class="field picker">
+            <label for="searchB">Statistic B</label>
+            <input type="search" id="searchB" placeholder="Search, e.g. Population, total" autocomplete="off">
+            <div class="results" id="resultsB"></div>
+            <div class="chosen" id="chosenB">Not chosen</div>
+          </div>
+        </div>
+        <div class="controls">
+          <div class="field"><label for="mult">Then multiply by</label>
+            <select id="mult">
+              <option value="1">1 (no change)</option><option value="100">100 (percent)</option><option value="1000">1,000 (per thousand)</option>
+              <option value="100000">100,000 (per 100k)</option><option value="1000000">1,000,000 (per million)</option>
+            </select>
+          </div>
+          <div id="formula"></div>
+          <button class="btn" id="mapCombo" disabled>Map it</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="panelAdv" hidden>
+      <div class="controls">
+        <div class="field grow"><label for="advPreset">Start from a preset (optional)</label>
+          <select id="advPreset"><option value="">— choose a preset —</option></select>
+        </div>
+      </div>
+      <div id="advSlots" style="margin-top:8px"></div>
+      <div style="margin-top:8px"><button class="btn ghost" id="advAdd" type="button">+ Add statistic</button></div>
+      <div class="warn" id="advManyWarn" hidden></div>
+      <div class="controls">
+        <div class="field grow"><label for="advFormula">Formula (use the letters above)</label>
+          <input type="text" id="advFormula" class="mono" placeholder="e.g. 100 * A / (A + B)" autocomplete="off" spellcheck="false"></div>
+        <div class="field grow"><label for="advFilter">Only show countries where… (optional)</label>
+          <input type="text" id="advFilter" class="mono" placeholder="e.g. A + B >= 1000" autocomplete="off" spellcheck="false"></div>
+      </div>
+      <div class="controls">
+        <div class="field grow"><label for="advName">Name for this map (optional)</label><input type="text" id="advName" placeholder="e.g. Refugee balance"></div>
+        <div class="field" style="flex:0 1 200px"><label for="advUnit">Units label</label><input type="text" id="advUnit" placeholder="e.g. %"></div>
+        <div class="field" style="flex:0 1 180px"><label for="advLo">Low-end label</label><input type="text" id="advLo" placeholder="e.g. Hosts more"></div>
+        <div class="field" style="flex:0 1 180px"><label for="advHi">High-end label</label><input type="text" id="advHi" placeholder="e.g. Produces more"></div>
+      </div>
+      <div class="controls">
+        <div id="advMsg">Choose at least one statistic and write a formula.</div>
+        <button class="btn" id="advRun">Map it</button>
+      </div>
+      <details class="help"><summary>Formula help</summary>
+        <ul>
+          <li>Letters <code>A</code>–<code>L</code> (up to 12) are the statistics above. Operators: <code>+ - * / ^</code> and brackets.</li>
+          <li>Functions: <code>log10()</code>, <code>ln()</code>, <code>log2()</code>, <code>sqrt()</code>, <code>abs()</code>, <code>exp()</code>, <code>round()</code>, <code>min(a, b)</code>, <code>max(a, b)</code>.</li>
+          <li>Filters can use <code>&gt;= &lt;= &gt; &lt; == !=</code> and <code>&amp;&amp;</code> (and), <code>||</code> (or). Example: <code>A + B &gt;= 1000</code>.</li>
+          <li><b>Year rule:</b> for each country, the latest year (within 20) where every statistic it reports has a value. With a year chosen in <b>Year</b>, the 20 years end at that year.</li>
+          <li><b>Missing = 0:</b> if a country has <i>no value at all</i> for that statistic in the last 20 years, it counts as 0 instead of dropping the country. Use only when that genuinely means none (for example, UNRWA refugees outside the Middle East). Filled zeros are shown in italics in the table and counted in a note.</li>
+          <li>Results are calculated in this page and are not World Bank figures. Check that the units make sense together.</li>
+        </ul>
+      </details>
+    </div>
+
+    <div class="controls">
+      <div class="field"><label for="yearSel">Year</label>
+        <span class="yearbox">
+          <button class="btn ghost" id="yearPrev" type="button" title="One year earlier" aria-label="One year earlier" disabled>◀</button>
+          <select id="yearSel" title="Latest: each country's newest value. A year: each country's newest value from that year or up to 19 years before it (&quot;as of&quot;). Reported = countries with a value for that exact year; shown = countries on the map, including older values."><option value="">Latest</option></select>
+          <button class="btn ghost" id="yearNext" type="button" title="One year later" aria-label="One year later" disabled>▶</button>
+        </span>
+      </div>
+      <div class="field"><span class="lbl">Color by</span>
+        <div class="seg" id="mode"><button data-v="value" aria-pressed="true">Value</button><button data-v="year" aria-pressed="false">Data year</button></div>
+      </div>
+      <div class="field"><span class="lbl">Colors</span>
+        <div class="seg" id="pal"><button data-v="seq" aria-pressed="true" title="Light to dark blue: low to high">One-sided</button><button data-v="div" aria-pressed="false" title="Blue below a middle value, red above, gray at the middle">Two-sided</button></div>
+      </div>
+      <div class="field divopt" hidden><label for="center">Middle value</label><input type="number" id="center" value="0" step="any" style="width:100px"></div>
+      <div class="field divopt" hidden><label for="limit">Range ± (blank = auto)</label><input type="number" id="limit" step="any" min="0" style="width:120px"></div>
+      <div class="field"><span class="lbl">Scale</span>
+        <div class="seg" id="scale"><button data-v="linear" aria-pressed="true">Linear</button><button data-v="log" aria-pressed="false">Log</button><button data-v="rank" aria-pressed="false">Rank</button></div>
+      </div>
+      <div class="field"><span class="lbl">Stripe old data</span>
+        <div class="seg" id="hatch"><button data-v="on" aria-pressed="true">On</button><button data-v="off" aria-pressed="false">Off</button></div>
+      </div>
+      <div class="field"><label for="showSel">Show</label>
+        <select id="showSel" style="width:auto; max-width:280px"><option value="">All countries</option></select>
+      </div>
+      <div class="field"><span class="lbl">Flag outliers</span>
+        <div class="seg" id="outliers"><button data-v="off" aria-pressed="true">Off</button><button data-v="on" aria-pressed="false">On</button></div>
+      </div>
+      <div class="field outopt" hidden><label for="outK" title="Distance from the median in robust standard deviations (1.4826 × MAD)">Threshold (robust z)</label>
+        <input type="number" id="outK" value="3" step="0.5" min="1" style="width:90px"></div>
+      <div class="field outopt" hidden><span class="lbl">Compare each country with</span>
+        <div class="seg" id="outScope"><button data-v="world" aria-pressed="true">World</button><button data-v="region" aria-pressed="false">Its region</button></div>
+      </div>
+    </div>
+    <div id="current" aria-live="polite"><span class="lbl">Now showing</span><span id="currentName">—</span><code id="currentCode"></code>
+      <span style="margin-left:auto; display:inline-flex; gap:6px; flex-wrap:wrap">
+        <button class="btn ghost" id="csvBtn" type="button" title="Data for the countries shown, with how the numbers were produced" disabled>⬇ CSV</button>
+        <button class="btn ghost" id="svgBtn" type="button" title="The map as a vector image (sharp at any size), with title, legend and source" disabled>⬇ SVG</button>
+        <button class="btn ghost" id="pngBtn" type="button" title="The map as a picture (2× size for slides), with title, legend and source" disabled>⬇ PNG</button>
+        <button class="btn ghost" id="zipBtn" type="button" title="SVG, PNG and CSV together in one zip file, all with the same name and time" disabled>⬇ All (.zip)</button>
+      </span></div>
+  </section>
+
+  <section class="card" id="browse" hidden>
+    <div class="browse-head">
+      <h2>Available datasets <span class="lbl" id="browseCount"></span></h2>
+      <div class="field" style="flex:0 1 320px"><input type="search" id="browseFilter" placeholder="Filter the list…" autocomplete="off"></div>
+    </div>
+    <div class="lbl" style="margin-top:8px">Suggested starting points</div>
+    <div class="chips" id="featured"></div>
+    <div class="lbl" id="browseHint" style="margin-bottom:8px">Click a name to map it. Topics come from the World Bank; some statistics sit in more than one topic.</div>
+    <div class="topics" id="topics"></div>
+  </section>
+
+  <section class="card">
+    <h2 id="title">—</h2>
+    <div id="meta"></div>
+    <div class="stats" id="stats"></div>
+    <div id="warnings"></div>
+    <div class="mapwrap" id="mapwrap">
+      <div id="mapLoading">Loading…</div>
+      <button id="zoomReset" type="button" title="Scroll or pinch to zoom, drag to pan">Reset zoom</button>
+      <div id="map"></div>
+    </div>
+    <div class="legend" id="legend"></div>
+    <div id="outBox"></div>
+  </section>
+
+  <section class="card">
+    <details id="aboutBox"><summary>About this statistic</summary><p class="note" id="about"></p></details>
+  </section>
+
+  <section class="card">
+    <details open><summary>Table (all economies, including those too small to see on the map)</summary>
+      <div class="tablewrap"><table id="tbl"><thead></thead><tbody></tbody></table></div>
+    </details>
+  </section>
+
+  <p class="sub">Source: World Bank, World Development Indicators, via <a href="https://datahelpdesk.worldbank.org/knowledgebase/articles/889392" target="_blank" rel="noopener">api.worldbank.org/v2</a>. Combined and advanced statistics are calculated in this page and are not World Bank figures. Map: Natural Earth 1:50m. Boundaries are illustrative and do not imply any position on disputed territory. Somaliland is shaded with Somalia and Jersey/Guernsey as the Channel Islands, following World Bank reporting units.</p>
+</main>
+<div id="tooltip"></div>
+
+<script>
+const API = 'https://api.worldbank.org/v2';
+const SOURCE = 2; // World Development Indicators
+const DEFAULT_IND = 'SP.POP.TOTL';
+const WORLD_URL = 'https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-50m.json';
+const CODES_URL = 'https://cdn.jsdelivr.net/npm/i18n-iso-countries@7.11.3/codes.json';
+const COMBO_YEARS = 20; // how far back to look for a year where the statistics overlap; also the look-back for a chosen year
+const THIS_YEAR = new Date().getFullYear();
+const LETTERS = 'ABCDEFGHIJKL'.split(''); // up to 12 statistics in the Advanced tab
+const LETTERS_COMFORT = 6;              // above this, the builder shows a caution about the trade-offs
+
+// Suggested starting points (codes verified against the WDI list 2026-11-26).
+const FEATURED = [
+  ['SP.POP.TOTL', 'Population'], ['SP.POP.GROW', 'Population growth'], ['EN.POP.DNST', 'Population density'],
+  ['SP.URB.TOTL.IN.ZS', 'Urban population %'], ['SP.POP.0014.TO.ZS', 'Age 0–14 %'], ['SP.DYN.TFRT.IN', 'Fertility rate'],
+  ['SP.DYN.LE00.IN', 'Life expectancy'], ['SH.DYN.MORT', 'Under-5 mortality'], ['SE.ADT.LITR.ZS', 'Adult literacy'],
+  ['SE.PRM.ENRR', 'Primary enrollment'], ['NY.GDP.PCAP.PP.CD', 'GDP per capita, PPP'], ['SI.POV.DDAY', 'Extreme poverty'],
+  ['SL.UEM.TOTL.ZS', 'Unemployment'], ['EG.ELC.ACCS.ZS', 'Access to electricity'], ['IT.NET.USER.ZS', 'Internet users %'],
+  ['SH.XPD.CHEX.PC.CD', 'Health spending per person']
+];
+
+// Advanced presets. Slots: [code, missingIsZero].
+const ADV_PRESETS = [
+  { id: 'share', label: 'Share: A as % of (A + B)  — 50% = equal', f: '100 * A / (A + B)', pal: 'div', center: 50, lo: 'B larger', hi: 'A larger', unit: '%' },
+  { id: 'logratio', label: 'Balance: log10((A + 1) ÷ (B + 1))  — 0 = equal', f: 'log10((A + 1) / (B + 1))', pal: 'div', center: 0, limit: 2, lo: 'B larger', hi: 'A larger', unit: 'log10 ratio' },
+  { id: 'pctof', label: 'A as % of B', f: '100 * A / B', pal: 'seq', unit: '%' },
+  { id: 'per1000', label: 'A per 1,000 of B', f: '1000 * A / B', pal: 'seq', unit: 'per 1,000' },
+  { id: 'pctdiff', label: '% difference: (A − B) ÷ B × 100', f: '100 * (A - B) / B', pal: 'div', center: 0, lo: 'A below B', hi: 'A above B', unit: '%' },
+  { id: 'refugee', label: 'Example: refugee balance as % produced (UNHCR + UNRWA + other protection)',
+    // C is "missing = 0" so West Bank and Gaza and Myanmar (large origins with no UNHCR hosted figure) are included (checked 2026-11-26).
+    slots: [['SM.POP.RHCR.EO', false], ['SM.POP.RRWA.EO', true], ['SM.POP.RHCR.EA', true], ['SM.POP.RRWA.EA', true], ['SM.POP.OPIP.EA', true]],
+    f: '100 * (A + B) / (A + B + C + D + E)', filter: 'A + B + C + D + E >= 1000', pal: 'div', center: 50,
+    lo: 'Hosts more', hi: 'Produces more', unit: '% produced', name: 'Refugee balance: % of refugees linked to this country who originate from it',
+    caveat: 'Example preset. Refugees produced = UNHCR (A) + UNRWA (B) refugees originating from the country. Refugees hosted = UNHCR (C) + UNRWA (D) + other people in need of international protection (E) in the country.\n' +
+            'Known gaps: WDI has no "origin" version of "other people in need of international protection", so countries whose displaced people are mostly counted that way (notably Venezuela) look like smaller producers than they are. Blanks in B–E are treated as 0: UNRWA only operates in a few places, and West Bank and Gaza and Myanmar have no UNHCR hosted figure (C), most plausibly because they host almost none. Countries with fewer than 1,000 refugees on both sides are hidden because their ratios are unstable.\n\n' }
+];
+
+// Age marking: years behind the latest year any country reports for this statistic.
+const AGE_LEVELS = [ { id: null, label: 'Latest or 1 yr behind' }, { id: 'hatch-sparse', label: '2–4 yrs behind' }, { id: 'hatch-dense', label: '5+ yrs behind' } ];
+const ageHatch = lag => lag <= 1 ? null : lag <= 4 ? 'hatch-sparse' : 'hatch-dense';
+
+// Sequential blue ramp (dataviz reference palette, steps 100 -> 700).
+const RAMP = ['#cce3fd','#9dc8f7','#6aabf1','#338ced','#2370cd','#1757ac','#0e3d7e'];
+// Diverging blue <-> red, gray midpoint (dataviz reference: light #efefef, dark #383838).
+// Arms matched in OKLab lightness (checked 2026-11-26): light 0.37/0.47/0.64/0.82 | 0.95 | 0.83/0.63/0.46/0.38.
+const DIV_LIGHT = ['#0e3d7e','#1757ac','#338ced','#9dc8f7','#efefef','#f6b3ae','#ec4647','#9e2325','#7a1416'];
+const DIV_DARK  = ['#cce3fd','#6aabf1','#2370cd','#1f5296','#383838','#8f3133','#c93537','#f07a77','#fbd0cd'];
+
+const OPS = { div: { sym: '÷', f: (a,b) => b === 0 ? NaN : a / b }, mul: { sym: '×', f: (a,b) => a * b },
+              sub: { sym: '−', f: (a,b) => a - b }, add: { sym: '+', f: (a,b) => a + b } };
+
+// Map shapes that need an explicit link to a World Bank economy (verified 2026-11-26).
+const NAME_TO_ISO = { 'Kosovo': 'XKX', 'Somaliland': 'SOM' };
+const ISO_REMAP = { GGY: 'CHI', JEY: 'CHI' };
+const SHAPE_NOTES = {
+  'Somaliland': 'Shaded with Somalia: the World Bank reports Somalia as one economy.',
+  'Jersey': 'World Bank reports Jersey and Guernsey together as Channel Islands.',
+  'Guernsey': 'World Bank reports Jersey and Guernsey together as Channel Islands.',
+  'N. Cyprus': 'Not reported separately by the World Bank.',
+  'Taiwan': 'Not reported separately by the World Bank.',
+  'W. Sahara': 'Not reported separately by the World Bank.'
+};
+
+const DEFAULTS = { mode: 'value', scale: 'linear', hatch: 'on', pal: 'seq', outliers: 'off', outScope: 'world' };
+const OUT_MIN_GROUP = 8;   // regions with fewer countries than this are not assessed in "Its region" mode
+const MAD_SCALE = 1.4826;  // makes MAD comparable to a standard deviation for normally distributed data
+const state = { indicators: [], byId: new Map(), countries: {}, features: [], view: null, rows: [], byIso: new Map(),
+                ...DEFAULTS, center: 0, limit: null, outK: 3, out: null, show: '', sortK: 'value', sortDir: -1, combo: { a: null, b: null }, tab: 'single',
+                year: null /* null = Latest; a number = "as of" that year */, years: null /* year list for the current view */ };
+const $ = id => document.getElementById(id);
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const isDark = () => css('--surface').toLowerCase() !== '#ffffff';
+const store = { get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch(e){ return null; } },
+                set(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} } };
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+
+async function getJSON(url) {
+  let j;
+  try {
+    // A stalled connection would otherwise leave the page loading forever: give up after 60 s and try JSONP (45 s limit).
+    const r = await fetch(url, { signal: AbortSignal.timeout(60000) });
+    if (!r.ok) throw new Error(`HTTP ${r.status} for ${url}`);
+    j = await r.json();
+  } catch (e) {
+    // The World Bank API intermittently omits the CORS header (seen 2026-11-26), which the browser reports
+    // as a network error. Fall back to the API's JSONP format, which loads as a script and needs no CORS header.
+    if (!url.startsWith(API)) throw e;
+    j = await getJSONP(url);
+  }
+  if (url.startsWith(API) && (!Array.isArray(j) || j[0]?.message)) throw new Error(j?.[0]?.message?.[0]?.value || 'Unexpected API response');
+  return j;
+}
+
+let jsonpN = 0;
+function getJSONP(url) {
+  return new Promise((resolve, reject) => {
+    const cb = `wbcb_${Date.now()}_${++jsonpN}`, s = document.createElement('script');
+    const cleanup = () => { delete window[cb]; s.remove(); clearTimeout(timer); };
+    const timer = setTimeout(() => { cleanup(); reject(new Error('World Bank API did not respond (timed out)')); }, 45000);
+    window[cb] = data => { cleanup(); resolve(data); };
+    s.onerror = () => { cleanup(); reject(new Error('Failed to reach the World Bank API')); };
+    s.src = url.replace('format=json', 'format=jsonp') + `&prefix=${cb}`;
+    document.head.appendChild(s);
+  });
+}
+
+async function loadCountries() {
+  const [, list] = await getJSON(`${API}/country?format=json&per_page=400`);
+  for (const c of list) {
+    if (c.region.id === 'NA') continue; // aggregates (regions, income groups)
+    state.countries[c.id] = { name: c.name, region: c.region.value.trim(), income: c.incomeLevel.value };
+  }
+}
+
+async function loadIndicators() {
+  const cached = store.get('wdi_indicators_v1');
+  if (cached && Date.now() - cached.t < 86400000) state.indicators = cached.list;
+  else {
+    const [, list] = await getJSON(`${API}/source/${SOURCE}/indicator?format=json&per_page=3000`);
+    state.indicators = list.map(i => ({ id: i.id, name: i.name, unit: i.unit, note: i.sourceNote, org: i.sourceOrganization,
+                                        topics: (i.topics || []).map(t => (t.value || '').trim()).filter(Boolean) }));
+    store.set('wdi_indicators_v1', { t: Date.now(), list: state.indicators });
+  }
+  state.byId = new Map(state.indicators.map(i => [i.id, i]));
+}
+const indInfo = id => state.byId.get(id) || { id, name: id, topics: [], unit: '' };
+
+// ---------- Map setup (once) ----------
+const W = 960, H = 500;
+let svg, gMap, fillSel, hatchSel, flagSel, zoom, geoPathFn;
+
+// ---------- Regions (World Bank) ----------
+// regionKey: the id used for filtering and in links; regionOf: the display name.
+function regionKey(iso) {
+  if (!iso) return null;
+  return state.countries[iso]?.region || null;
+}
+const regionOf = iso => regionKey(iso) || '—';
+const inSel = iso => !state.show || regionKey(iso) === state.show;
+function regionOptions() {
+  return [...new Set(Object.values(state.countries).map(c => c.region))].sort().map(r => [r, r]);
+}
+function fillShowSel() {
+  const counts = new Map();
+  for (const iso of Object.keys(state.countries)) { const k = regionKey(iso); counts.set(k, (counts.get(k) || 0) + 1); }
+  $('showSel').innerHTML = '<option value="">All countries</option>' +
+    regionOptions().map(([k, name]) => `<option value="${esc(k)}">${esc(name)} (${counts.get(k) || 0})</option>`).join('');
+  $('showSel').value = state.show;
+}
+function zoomToSelection() {
+  if (!state.show) return svg.transition().duration(500).call(zoom.transform, d3.zoomIdentity);
+  // Fit to countries in the selection that have data (avoids remote territories stretching the view).
+  let feats = state.features.filter(f => inSel(f.iso3) && state.byIso.has(f.iso3));
+  if (!feats.length) feats = state.features.filter(f => inSel(f.iso3));
+  if (!feats.length) return;
+  const [[x0, y0], [x1, y1]] = geoPathFn.bounds({ type: 'FeatureCollection', features: feats });
+  const k = Math.max(1, Math.min(8, 0.9 / Math.max((x1 - x0) / W, (y1 - y0) / H)));
+  svg.transition().duration(600).call(zoom.transform, d3.zoomIdentity.translate(W / 2 - k * (x0 + x1) / 2, H / 2 - k * (y0 + y1) / 2).scale(k));
+}
+async function loadWorld() {
+  const [topo, codes] = await Promise.all([getJSON(WORLD_URL), getJSON(CODES_URL)]);
+  const num2a3 = Object.fromEntries(codes.map(c => [c[2], c[1]]));
+  state.features = topojson.feature(topo, topo.objects.countries).features
+    .filter(f => f.properties.name !== 'Antarctica')
+    .map(f => { let a3 = f.id ? num2a3[f.id] : NAME_TO_ISO[f.properties.name]; a3 = ISO_REMAP[a3] || a3;
+                f.iso3 = a3 || null; f.note = SHAPE_NOTES[f.properties.name] || ''; return f; });
+  const projection = d3.geoNaturalEarth1().fitExtent([[4, 4], [W - 4, H - 4]], { type: 'FeatureCollection', features: state.features });
+  const path = geoPathFn = d3.geoPath(projection);
+  svg = d3.select('#map').append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img');
+  const defs = svg.append('defs');
+  // Diagonal stripes: two-tone (surface + ink) so they read on both light and dark fills.
+  for (const [id, gap] of [['hatch-sparse', 7], ['hatch-dense', 3.6]]) {
+    const p = defs.append('pattern').attr('id', id).attr('patternUnits', 'userSpaceOnUse')
+      .attr('width', gap).attr('height', gap).attr('patternTransform', 'rotate(45)');
+    p.append('line').attr('class', 'h-light').attr('x1', 0.9).attr('y1', 0).attr('x2', 0.9).attr('y2', gap).attr('stroke-width', 1.1);
+    p.append('line').attr('class', 'h-dark').attr('x1', 0).attr('y1', 0).attr('x2', 0).attr('y2', gap).attr('stroke-width', 0.8);
+  }
+  gMap = svg.append('g');
+  fillSel = gMap.append('g').selectAll('path').data(state.features).join('path').attr('class', 'country').attr('d', path)
+    .on('mousemove', showTip).on('mouseleave', () => $('tooltip').style.display = 'none');
+  hatchSel = gMap.append('g').selectAll('path').data(state.features).join('path').attr('class', 'hatch').attr('d', path);
+  flagSel = gMap.append('g').selectAll('path').data(state.features).join('path').attr('class', 'flag').attr('d', path);
+  zoom = d3.zoom().scaleExtent([1, 12]).translateExtent([[0, 0], [W, H]]).on('zoom', e => gMap.attr('transform', e.transform))
+    .on('end', e => { state.zoomT = e.transform; updateHash(); });
+  svg.call(zoom);
+  $('zoomReset').onclick = () => resetZoom();
+}
+const resetZoom = () => svg && svg.transition().duration(400).call(zoom.transform, d3.zoomIdentity);
+
+function showTip(e, f) {
+  const tip = $('tooltip'), r = state.byIso.get(f.iso3), v = state.view;
+  const name = f.iso3 && state.countries[f.iso3] ? state.countries[f.iso3].name : f.properties.name;
+  let html = `<b>${esc(name)}</b>`;
+  if (f.properties.name !== name) html += ` <span class="t-sub">(${esc(f.properties.name)})</span>`;
+  if (r && v) {
+    html += `<div class="t-val">${fmt(r.value)} <span class="t-sub">${esc(v.unit || '')}</span></div>` +
+            `<div>Year: ${r.year} ${r.lag ? `<span class="t-sub">(${r.lag} yr${r.lag > 1 ? 's' : ''} behind ${state.maxYear})</span>` : `<span class="t-sub">(${state.year == null ? 'latest' : 'as of ' + state.year})</span>`}</div>`;
+    if (v.letters) html += `<div class="t-sub" style="margin-top:4px">` +
+      v.letters.map(L => `${L}: ${fmt(r.vals[L])}${r.filled?.includes(L) ? '*' : ''}`).join(' · ') +
+      ` (${r.year})${r.filled?.length ? '<br>* blank, treated as 0' : ''}</div>`;
+    const o = state.out?.flags.get(f.iso3);
+    if (o) html += `<div style="margin-top:4px"><span class="${o.z > 0 ? 'dir-hi' : 'dir-lo'}">Outlier: ${o.z > 0 ? 'high' : 'low'}</span> ` +
+                   `<span class="t-sub">(${Math.abs(o.z).toFixed(1)} robust z ${o.z > 0 ? 'above' : 'below'} the ${esc(o.groupLabel)} median of ${fmt(o.median)})</span></div>`;
+  } else if (f.iso3 && state.excluded?.has(f.iso3)) html += `<div class="t-sub">Hidden by filter: ${esc(state.excluded.get(f.iso3))}</div>`;
+  else html += `<div class="t-sub">No data</div>`;
+  if (f.note) html += `<div class="t-sub" style="margin-top:4px">${esc(f.note)}</div>`;
+  if (state.show) html += `<div class="t-sub" style="margin-top:4px">${esc(regionOf(f.iso3))}${state.show && !inSel(f.iso3) ? ' · outside the selection' : ''}</div>`;
+  tip.innerHTML = html; tip.style.display = 'block';
+  const x = Math.min(e.clientX + 14, window.innerWidth - tip.offsetWidth - 8), y = Math.min(e.clientY + 14, window.innerHeight - tip.offsetHeight - 8);
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+}
+
+// ---------- Loading views ----------
+let loadSeq = 0;
+function startLoading(name, code) {
+  $('currentName').textContent = name; $('currentCode').textContent = code;
+  $('current').classList.add('loading'); $('mapwrap').classList.add('loading');
+  $('mapLoading').textContent = `Loading ${name}…`; $('status').textContent = 'fetching data…';
+}
+function stopLoading() { $('current').classList.remove('loading'); $('mapwrap').classList.remove('loading'); }
+
+// Each view is a "spec": the statistics it needs (ids), how to download them for Latest, a build function that turns
+// downloaded series into rows for a year window (null = Latest, no window), and the view description for that window.
+// runView() loads a spec for the current year; the same spec is reused when the year changes and to count the year list.
+function yearWindow(y) { return y == null ? null : [y - COMBO_YEARS + 1, y]; }
+const winText = w => w ? `${w[0]}–${w[1]}` : `last ${COMBO_YEARS} years`;
+// A country's year -> value map limited to the window [lo, hi]; null if nothing is left. No window: unchanged.
+function clip(m, w) {
+  if (!m || !w) return m || null;
+  let out = null;
+  for (const [y, v] of m) if (y >= w[0] && y <= w[1]) (out ??= new Map()).set(y, v);
+  return out;
+}
+const toSeries = (meta, data) => {
+  const m = new Map();
+  for (const d of (data || [])) {
+    if (d.value === null || !state.countries[d.countryiso3code]) continue;
+    if (!m.has(d.countryiso3code)) m.set(d.countryiso3code, new Map());
+    m.get(d.countryiso3code).set(+d.date, d.value);
+  }
+  return { meta, m };
+};
+const indURL = (id, q) => `${API}/country/all/indicator/${encodeURIComponent(id)}?format=json&${q}&source=${SOURCE}`;
+function cached(cache, id, q) {
+  if (!cache.has(id)) {
+    const p = getJSON(indURL(id, q)).then(([meta, data]) => toSeries(meta, data));
+    p.catch(() => cache.delete(id));
+    cache.set(id, p);
+  }
+  return cache.get(id);
+}
+// Latest value per country (not cached, so reopening a statistic refetches it, as before).
+const fetchLatest = id => getJSON(indURL(id, 'mrnev=1&per_page=500')).then(([meta, data]) => toSeries(meta, data));
+// Last 20 years (Combine / Advanced at Latest) and the full history (chosen years, and the year list). Cached for this page session.
+const seriesCache = new Map(), historyCache = new Map();
+const fetchSeries = id => cached(seriesCache, id, `mrv=${COMBO_YEARS}&per_page=20000`);
+const fetchHistory = id => cached(historyCache, id, `date=1960:${THIS_YEAR}&per_page=20000`);
+
+function yearRule(w, multi) {
+  if (!multi) return w ? `Per country, the most recent year with a value from ${w[0]} to ${w[1]} (as of ${w[1]})`
+                       : 'Per country, the most recent year with a value';
+  return w ? `Per country, the latest year from ${w[0]} to ${w[1]} (as of ${w[1]}) where every statistic the country reports has a value`
+           : `Per country, the latest year (within ${COMBO_YEARS}) where every statistic the country reports has a value`;
+}
+
+async function runView(spec) {
+  const seq = ++loadSeq, y0 = state.year;
+  // A new view: point the year control at it now, so the list never shows the previous statistic's years while loading,
+  // and a year chosen during the load reloads this view, not the previous one.
+  if (state.spec !== spec) { state.spec = spec; state.yearsSpec = null; state.years = null; state.yearsErr = false; renderYearSel(); }
+  const v00 = spec.view(yearWindow(y0));
+  startLoading(v00.name + (y0 == null ? '' : ` (as of ${y0})`), v00.code);
+  let series;
+  try { series = await Promise.all(spec.ids.map(id => y0 == null ? spec.latest(id) : fetchHistory(id))); }
+  finally { if (seq === loadSeq) stopLoading(); }
+  if (seq !== loadSeq) return;
+  let y = y0, w = yearWindow(y), out = spec.build(series, w);
+  const pre = [];
+  if (w && !out.rows.length) {
+    // The chosen year has no data for this view (e.g. a 1960 year carried over to a statistic that starts in 1986).
+    // Move to the nearest year that has data, and say so, rather than showing an empty map.
+    const alt = nearestYearWithData(spec, series, y);
+    if (alt != null) {
+      pre.push({ cls: 'warn', text: `No values as of ${y} for this ${v00.letters ? 'calculation' : 'statistic'}, so the year moved to ${alt}, the nearest year with data.` });
+      y = state.year = alt; w = yearWindow(y); out = spec.build(series, w);
+    } else pre.push({ cls: 'warn', text: 'No country has a value for this in any year.' });
+  }
+  const v0 = spec.view(w), name = v0.name + (y == null ? '' : ` (as of ${y})`);
+  finishView({ ...v0, name, yearRule: yearRule(w, !!v0.letters), lastupdated: series[0]?.meta.lastupdated }, out.rows, [...pre, ...out.notes], out.excluded);
+  refreshYears(spec, seq);
+}
+// The year nearest to y (later first on a tie) whose "as of" view has at least one country with a value for that exact year.
+function nearestYearWithData(spec, series, y) {
+  const all = new Set();
+  for (const s of series) for (const m of s.m.values()) for (const yr of m.keys()) all.add(yr);
+  const cands = [...all].sort((a, b) => Math.abs(a - y) - Math.abs(b - y) || b - a);
+  return cands.find(c => spec.build(series, yearWindow(c)).rows.some(r => r.year === c)) ?? null;
+}
+
+function singleSpec(id) {
+  const ind = indInfo(id);
+  return { ids: [id], latest: fetchLatest,
+    build([s], w) {
+      const rows = [];
+      for (const [iso, m0] of s.m) {
+        const c = state.countries[iso], m = clip(m0, w);
+        if (!c || !m) continue;
+        const y = Math.max(...m.keys());
+        rows.push({ iso3: iso, name: c.name, region: c.region, value: m.get(y), year: y });
+      }
+      return { rows, notes: [] };
+    },
+    view: w => ({ name: ind.name, code: ind.id, unit: ind.unit, topics: ind.topics,
+                  about: (ind.note || 'No description provided by the source.') + (ind.org ? `\n\nSource organization: ${ind.org}` : '') +
+                         (w ? `\n\nYear rule: ${yearRule(w, false)}.` : ''),
+                  hash: id }) };
+}
+const loadSingle = id => runView(singleSpec(id));
+
+function comboLabel(a, b, op, k) {
+  const A = indInfo(a), B = indInfo(b);
+  return `${A.name} ${OPS[op].sym} ${B.name}${k !== 1 ? ` × ${k.toLocaleString()}` : ''}`;
+}
+
+function comboSpec(a, b, op, k) {
+  const A = indInfo(a), B = indInfo(b);
+  return { ids: [a, b], latest: fetchSeries,
+    build([sa, sb], w) {
+      const rows = []; let noCommon = 0, olderThanLatest = 0, invalid = 0;
+      for (const [iso, c] of Object.entries(state.countries)) {
+        const ya = clip(sa.m.get(iso), w), yb = clip(sb.m.get(iso), w);
+        if (!ya || !yb) continue;
+        const common = [...ya.keys()].filter(y => yb.has(y)).sort((x, y) => y - x);
+        if (!common.length) { noCommon++; continue; }
+        const y = common[0], av = ya.get(y), bv = yb.get(y), v = OPS[op].f(av, bv) * k;
+        if (!isFinite(v)) { invalid++; continue; }
+        if (y < Math.max(...ya.keys()) || y < Math.max(...yb.keys())) olderThanLatest++;
+        rows.push({ iso3: iso, name: c.name, region: c.region, value: v, year: y, vals: { A: av, B: bv } });
+      }
+      const notes = [];
+      if (olderThanLatest) notes.push({ cls: 'info', text: `${olderThanLatest} countries use an older year than their newest A or B value${w ? ` up to ${w[1]}` : ''}, because that is the latest year both are reported.` });
+      if (noCommon) notes.push({ cls: 'warn', text: `${noCommon} countries have both statistics but never in the same year (${winText(w)}), so they are left out.` });
+      if (invalid) notes.push({ cls: 'warn', text: `${invalid} countries could not be calculated (division by zero).` });
+      return { rows, notes };
+    },
+    view: w => ({ letters: ['A', 'B'], letterIds: { A: a, B: b }, name: comboLabel(a, b, op, k), code: `${a} ${OPS[op].sym} ${b}${k !== 1 ? ` × ${k}` : ''}`,
+                  unit: A.unit || B.unit ? `${A.unit || 'A'} ${OPS[op].sym} ${B.unit || 'B'}` : '', topics: ['Combined statistic, calculated in this page'],
+                  about: `This is a combined statistic calculated in this page. It is not a World Bank figure.\n\n` +
+                         `Formula: A ${OPS[op].sym} B${k !== 1 ? ` × ${k.toLocaleString()}` : ''}\n` +
+                         `Year rule: ${yearRule(w, true)}.\n` +
+                         `Check that the units make sense together (for example, a total divided by a population).\n\n` +
+                         `A: ${A.name} (${A.id})\n${A.note || ''}\n\nB: ${B.name} (${B.id})\n${B.note || ''}`,
+                  hash: `combo:${a}~${op}~${b}~${k}` }) };
+}
+const loadCombo = (a, b, op, k) => runView(comboSpec(a, b, op, k));
+
+// ---------- Advanced: safe formula compiler ----------
+// Only numbers, the letters A–L, operators, comparisons and a fixed list of Math functions are accepted.
+const FUNCS = { log10: 'Math.log10', ln: 'Math.log', log2: 'Math.log2', sqrt: 'Math.sqrt', abs: 'Math.abs', exp: 'Math.exp', round: 'Math.round', min: 'Math.min', max: 'Math.max' };
+function compileExpr(src, letters, what = 'Formula') {
+  src = (src || '').trim();
+  if (!src) throw new Error(`${what} is empty.`);
+  // Accept typographic symbols that come from copying text (− × ÷ ≥ ≤ ≠) and lowercase single letters (a → A).
+  src = src.replace(/[−–]/g, '-').replace(/×/g, '*').replace(/÷/g, '/').replace(/≥/g, '>=').replace(/≤/g, '<=').replace(/≠/g, '!=')
+           .replace(/\b([a-l])\b/g, c => c.toUpperCase());
+  const bad = src.match(/[^0-9A-Za-z_.\s+\-*/^(),<>=!&|]/);
+  if (bad) throw new Error(`${what}: the character "${bad[0]}" is not allowed. Use numbers, letters A–L, + - * / ^ ( ), comparisons and the listed functions.`);
+  const depth = [...src].reduce((d, ch) => d < 0 ? d : d + (ch === '(') - (ch === ')'), 0);
+  if (depth > 0) throw new Error(`${what}: a closing bracket ")" is missing.`);
+  if (depth < 0) throw new Error(`${what}: there is a ")" without a matching "(".`);
+  if (/(^|[^<>=!])=(?!=)/.test(src)) throw new Error(`${what}: use == to compare ("=" on its own is not allowed).`);
+  // Scan left to right: names, numbers, or operator characters. Anything else (including a stray ".") is rejected.
+  const tok = /\s+|([A-Za-z_][A-Za-z0-9_]*)|(\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)|(\*\*|>=|<=|==|!=|&&|\|\||[-+*/^(),<>!])/y;
+  let js = '', m;
+  tok.lastIndex = 0;
+  while (tok.lastIndex < src.length) {
+    const at = tok.lastIndex;
+    if (!(m = tok.exec(src))) throw new Error(`${what}: unexpected "${src.slice(at, at + 8)}".`);
+    const [, id, num, op] = m;
+    if (id) {
+      if (FUNCS[id]) { js += FUNCS[id]; continue; }
+      if (/^(and|or|not)$/i.test(id)) throw new Error(`${what}: write && for "and", || for "or", and != for "not equal".`);
+      if (!LETTERS.includes(id)) throw new Error(`${what}: unknown name "${id}". Use letters ${letters.join(', ') || 'A–L'} and functions ${Object.keys(FUNCS).join(', ')}.`);
+      if (!letters.includes(id)) throw new Error(`${what}: "${id}" is used, but no statistic is set for ${id}.`);
+      js += `v.${id}`;
+    } else if (num) js += num;
+    else if (op) js += op === '^' ? '**' : op;
+    else js += ' ';
+  }
+  let fn;
+  try { fn = new Function('v', `"use strict"; return (${js});`); fn(Object.fromEntries(LETTERS.map(l => [l, 1]))); }
+  catch (e) { throw new Error(`${what} has a syntax problem: ${e.message}`); }
+  return fn;
+}
+
+// ---------- Advanced: builder UI ----------
+const adv = { slots: [] }; // [{ id, zero }]
+function renderSlots() {
+  const box = $('advSlots'); box.innerHTML = '';
+  adv.slots.forEach((s, i) => {
+    const L = LETTERS[i];
+    const row = document.createElement('div'); row.className = 'slot-row';
+    row.innerHTML = `<div class="letter">${L}</div>
+      <div class="field picker"><input type="search" placeholder="Search for statistic ${L}" autocomplete="off" aria-label="Statistic ${L}">
+        <div class="results"></div><div class="chosen">${s.id ? `<b>${esc(indInfo(s.id).name)}</b> · ${esc(s.id)}` : 'Not chosen'}</div></div>
+      <label class="zero" title="If a country has no value at all for this statistic in the 20-year window (the last 20 years, or the 20 years up to the chosen Year), count it as 0 instead of leaving the country out. Use only when no value genuinely means none."><input type="checkbox" ${s.zero ? 'checked' : ''}> Missing = 0</label>
+      ${i > 0 ? `<button class="btn ghost rm" type="button" title="Remove ${L}">✕</button>` : '<span></span>'}`;
+    makePicker(row.querySelector('input[type=search]'), row.querySelector('.results'), id => { s.id = id; renderSlots(); advChanged(); });
+    row.querySelector('input[type=checkbox]').onchange = e => { s.zero = e.target.checked; advChanged(); };
+    row.querySelector('.rm')?.addEventListener('click', () => { adv.slots.splice(i, 1); renderSlots(); advChanged(); });
+    box.appendChild(row);
+  });
+  $('advAdd').disabled = adv.slots.length >= LETTERS.length;
+  const n = adv.slots.length, w = $('advManyWarn');
+  w.hidden = n <= LETTERS_COMFORT;
+  if (n > LETTERS_COMFORT) w.innerHTML = `<b>${n} statistics: more than ${LETTERS_COMFORT} has trade-offs.</b><ul style="margin:4px 0 0; padding-left:20px">` +
+    '<li><b>Fewer countries, or older years.</b> Each country needs a year where <i>every</i> statistic it reports has a value. Each extra statistic makes that rarer, especially with survey-based data that is not collected every year. Countries then fall back to an older shared year, or drop out. The notes above the map give the counts.</li>' +
+    '<li><b>Slower to load.</b> Each statistic is a separate download of 20 years for every country.</li>' +
+    '<li><b>Harder to check.</b> Long formulas are easy to mistype. Check one country by hand against the table or CSV.</li></ul>';
+}
+function readAdv() {
+  const slots = adv.slots.map((s, i) => ({ ...s, L: LETTERS[i] }));
+  const used = slots.filter(s => s.id);
+  if (!used.length) throw new Error('Choose at least one statistic.');
+  const empty = slots.find(s => !s.id); if (empty) throw new Error(`Statistic ${empty.L} is not chosen. Choose one or remove it.`);
+  const letters = slots.map(s => s.L);
+  const f = $('advFormula').value.trim(), flt = $('advFilter').value.trim();
+  const fn = compileExpr(f, letters, 'Formula');
+  const filterFn = flt ? compileExpr(flt, letters, 'Filter') : null;
+  return { slots, letters, f, flt, fn, filterFn, name: $('advName').value.trim(), unit: $('advUnit').value.trim(),
+           lo: $('advLo').value.trim(), hi: $('advHi').value.trim() };
+}
+function validateAdv() {
+  const msg = $('advMsg'); $('advFormula').classList.remove('bad'); $('advFilter').classList.remove('bad');
+  // Any change after a run means the map no longer matches the builder: flag it on the button.
+  const stale = adv.ran && adv.dirty;
+  $('advRun').classList.toggle('attn', stale);
+  $('advRun').textContent = stale ? 'Map it — changes not shown yet' : 'Map it';
+  try { const a = readAdv(); msg.className = '';
+    // A statistic that the formula and filter never use still removes countries that lack it: say so.
+    const usedL = new Set(((a.f + ' ' + a.flt).toUpperCase().match(/\b[A-L]\b/g) || []));
+    const unused = a.letters.filter(L => !usedL.has(L));
+    msg.textContent = (stale ? 'Formula OK. The map still shows the previous calculation: click Map it.' : `Ready: ${a.name || a.f}`) +
+      (unused.length ? ` Note: ${unused.join(', ')} ${unused.length > 1 ? 'are' : 'is'} not used in the formula or filter but still removes countries without data. Remove ${unused.length > 1 ? 'them' : 'it'} if not needed.` : '');
+    return true; }
+  catch (e) { msg.className = 'err'; msg.textContent = e.message;
+    if (/^Formula/.test(e.message)) $('advFormula').classList.add('bad'); if (/^Filter/.test(e.message)) $('advFilter').classList.add('bad'); return false; }
+}
+function applyPreset(p) {
+  if (p.slots) adv.slots = p.slots.map(([id, zero]) => ({ id, zero }));
+  while (adv.slots.length < 2 && /B/.test(p.f)) adv.slots.push({ id: null, zero: false });
+  $('advFormula').value = p.f; $('advFilter').value = p.filter || '';
+  $('advName').value = p.name || ''; $('advUnit').value = p.unit || ''; $('advLo').value = p.lo || ''; $('advHi').value = p.hi || '';
+  adv.caveat = p.caveat || '';
+  setSeg('pal', p.pal || 'seq'); $('center').value = p.center ?? 0; $('limit').value = p.limit ?? '';
+  state.center = +$('center').value; state.limit = p.limit ?? null; state.centerSet = p.pal === 'div'; syncDivOpts();
+  renderSlots(); advChanged();
+}
+function advChanged() { adv.dirty = true; validateAdv(); }
+
+function advSpec(a) {
+  const caveat = adv.caveat || '';
+  return { ids: a.slots.map(s => s.id), latest: fetchSeries,
+    build(series, w) {
+      const rows = [], excluded = new Map();
+      let missingReq = 0, noCommon = 0, invalid = 0, filteredOut = 0, filledCountries = 0, filledButHadOther = 0;
+      for (const [iso, c] of Object.entries(state.countries)) {
+        const maps = series.map(s => clip(s.m.get(iso), w));
+        // "Missing = 0" applies only when the country has NO value for that statistic in the whole window.
+        // If it has values in some years, the statistic takes part in the year matching like any other.
+        if (a.slots.some((s, i) => !s.zero && !maps[i])) { if (maps.some(Boolean)) missingReq++; continue; }
+        const reqIdx = maps.map((m, i) => m ? i : -1).filter(i => i >= 0);
+        if (!reqIdx.length) continue;
+        const years = [...maps[reqIdx[0]].keys()].filter(y => reqIdx.every(i => maps[i].has(y)));
+        if (!years.length) { noCommon++; continue; }
+        const y = Math.max(...years), vals = {}, filled = [];
+        a.slots.forEach((s, i) => {
+          const v = maps[i]?.get(y);
+          if (v === undefined) { vals[s.L] = 0; filled.push(s.L); if (maps[i]) filledButHadOther++; } else vals[s.L] = v;
+        });
+        if (a.filterFn && !a.filterFn(vals)) { filteredOut++; excluded.set(iso, a.flt); continue; }
+        const v = a.fn(vals);
+        if (typeof v !== 'number' || !isFinite(v)) { invalid++; continue; }
+        if (filled.length) filledCountries++;
+        rows.push({ iso3: iso, name: c.name, region: c.region, value: v, year: y, vals, filled });
+      }
+      const notes = [];
+      if (filledCountries) notes.push({ cls: 'info', text: `${filledCountries} countries include at least one blank treated as 0 ("Missing = 0"). These values are marked * on hover and in italics in the table.` });
+      if (filledButHadOther) notes.push({ cls: 'warn', text: `${filledButHadOther} blanks were treated as 0 even though that statistic has a value for the country in another year. Check whether 0 is right for these.` });
+      if (filteredOut) notes.push({ cls: 'info', text: `${filteredOut} countries are hidden by the filter "${a.flt}" (outlined on the map; hover to see why).` });
+      if (missingReq) notes.push({ cls: 'warn', text: `${missingReq} countries are missing at least one required statistic${w ? ` in ${winText(w)}` : ''} and are left out.` });
+      if (noCommon) notes.push({ cls: 'warn', text: `${noCommon} countries never have all required statistics in the same year (${winText(w)}) and are left out.` });
+      if (invalid) notes.push({ cls: 'warn', text: `${invalid} countries could not be calculated (for example, division by zero or log of zero).` });
+      return { rows, notes, excluded };
+    },
+    view: w => ({ letters: a.slots.map(s => s.L), slots: a.slots, name: a.name || `Calculated: ${a.f}`,
+      code: `${a.f}  where ${a.slots.map(s => `${s.L} = ${s.id}${s.zero ? ' (missing = 0)' : ''}`).join(', ')}${a.flt ? `  · filter: ${a.flt}` : ''}`,
+      unit: a.unit, lo: a.lo, hi: a.hi, topics: ['Advanced calculation, calculated in this page'],
+      about: caveat + `This statistic is calculated in this page. It is not a World Bank figure.\n\n` +
+        `Formula: ${a.f}\n${a.flt ? `Filter: ${a.flt}\n` : ''}` +
+        `Year rule: ${yearRule(w, true)}. "Missing = 0" statistics with no value at all for a country in that window count as 0.\n\n` +
+        a.slots.map(s => { const i = indInfo(s.id); return `${s.L}: ${i.name} (${s.id})${s.zero ? ' — blanks treated as 0' : ''}\n${i.note || ''}`; }).join('\n\n'),
+      hash: 'adv:' + encodeURIComponent(JSON.stringify({ s: a.slots.map(s => [s.id, s.zero ? 1 : 0]), f: a.f, flt: a.flt, n: a.name, u: a.unit,
+        lo: a.lo, hi: a.hi, pal: state.pal, c: state.center, lim: state.limit })) }) };
+}
+const loadAdvanced = a => runView(advSpec(a));
+
+// ---------- Year list: built from the full history, so it offers only years that have data ----------
+// For each year Y: the rows the "as of Y" view would show. Counts in the list follow the "Show" selection.
+async function refreshYears(spec, seq) {
+  if (state.yearsSpec === spec) { renderYearSel(); return; } // same view, different year: the list is unchanged
+  state.yearsSpec = spec; state.years = null; state.yearsErr = false; renderYearSel();
+  let hist;
+  try { hist = await Promise.all(spec.ids.map(fetchHistory)); }
+  catch (e) { // keep the year control usable (Latest, and any year already chosen); retry on the next load
+    if (state.yearsSpec === spec) { state.yearsSpec = null; state.years = []; state.yearsErr = true; renderYearSel(); } console.error(e); return; }
+  if (state.yearsSpec !== spec) return;
+  const all = new Set();
+  for (const s of hist) for (const m of s.m.values()) for (const y of m.keys()) all.add(y);
+  const list = [];
+  for (const y of [...all].sort((p, q) => q - p)) {
+    const { rows } = spec.build(hist, yearWindow(y));
+    if (rows.some(r => r.year === y)) list.push({ y, rows: rows.map(r => [r.iso3, r.year]) });
+  }
+  state.years = list; state.yearsErr = false; renderYearSel();
+}
+function renderYearSel() {
+  const sel = $('yearSel'), list = state.years, y = state.year;
+  const opts = [['', 'Latest']];
+  if (!list) opts.push(['#', state.yearsErr ? 'Years could not be loaded' : 'Loading years…']);
+  else {
+    if (y != null && !list.some(o => o.y === y)) opts.push([String(y), `${y} (no data)`]);
+    for (const o of list) {
+      const r = o.rows.filter(([iso]) => inSel(iso)), exact = r.filter(([, yr]) => yr === o.y).length;
+      opts.push([String(o.y), `${o.y} · ${exact} reported, ${r.length} shown`]);
+    }
+    if (state.yearsErr) opts.push(['#', 'Years could not be loaded']);
+  }
+  sel.innerHTML = opts.map(([v, l]) => `<option value="${v}"${v === '#' ? ' disabled' : ''}>${esc(l)}</option>`).join('');
+  if (y != null && !sel.querySelector(`option[value="${y}"]`)) sel.insertAdjacentHTML('beforeend', `<option value="${y}">${y}</option>`);
+  sel.value = y == null ? '' : String(y);
+  const vals = [...sel.options].filter(o => !o.disabled).map(o => o.value), i = vals.indexOf(sel.value);
+  $('yearPrev').disabled = !list || i >= vals.length - 1; // list runs newest first, so "earlier" is further down
+  $('yearNext').disabled = i <= 0;
+}
+function setYear(v) {
+  const y = v === '' || v == null ? null : parseInt(v, 10);
+  if (y === state.year) return;
+  state.year = y; renderYearSel();
+  if (state.spec) runView(state.spec).catch(showError);
+}
+
+function finishView(view, rows, notes, excluded = new Map()) {
+  // Ages are measured from the chosen year, or (Latest) from the newest year any country reports.
+  const maxYear = state.year ?? (rows.length ? Math.max(...rows.map(r => r.year)) : null);
+  rows.forEach(r => r.lag = maxYear - r.year);
+  state.view = view; state.rows = rows; state.maxYear = maxYear; state.notes = notes; state.excluded = excluded;
+  state.byIso = new Map(rows.map(r => [r.iso3, r]));
+  if (!view.letters && /^[A-L]$/.test(state.sortK)) state.sortK = 'value';
+  $('title').textContent = view.name;
+  $('meta').textContent = `${view.code}${view.topics?.length ? ' · ' + view.topics.join(', ') : ''}`;
+  $('about').textContent = view.about;
+  $('status').textContent = `data updated ${view.lastupdated || 'unknown'} · fetched ${new Date().toLocaleTimeString()}`;
+  const cur = $('current'); cur.classList.remove('flash'); void cur.offsetWidth; cur.classList.add('flash');
+  render();
+}
+
+function fmt(v) {
+  if (v === null || v === undefined || isNaN(v)) return '—';
+  const a = Math.abs(v);
+  if (a >= 1e6) return new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 2 }).format(v);
+  if (a >= 100) return new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }).format(v);
+  if (a >= 0.01 || a === 0) return new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(v);
+  return new Intl.NumberFormat(undefined, { maximumSignificantDigits: 3 }).format(v);
+}
+
+// ---------- Color scale ----------
+function buildScale(rows, notes) {
+  const dark = isDark(), v = state.view;
+  const ext = zs => zs.length ? [Math.min(...zs), Math.max(...zs)] : [0, 1];
+  const lin = (a, b) => z => b > a ? (z - a) / (b - a) : 0.5;
+  const seqInterp = d3.interpolateRgbBasis(dark ? [...RAMP].reverse() : RAMP);
+  if (state.mode === 'year') {
+    const [a, b] = ext(rows.map(r => r.year));
+    return { kind: 'seq', zOf: r => r.year, t: lin(a, b), interp: seqInterp, title: 'Data year (darker = more recent)',
+             ticks: d3.ticks(a, b, Math.min(5, b - a + 1)).filter(Number.isInteger).map(y => [y, String(y)]) };
+  }
+  if (state.pal === 'div') {
+    const vals = rows.map(r => r.value);
+    // Middle value: until someone sets one (typed, preset, link or saved view), it is the median of the countries
+    // shown, recomputed for each map, so it follows the statistic actually on screen.
+    if (!state.centerSet && vals.length) {
+      const sv = [...vals].sort((x, y) => x - y), n = sv.length, m = n % 2 ? sv[(n - 1) / 2] : (sv[n / 2 - 1] + sv[n / 2]) / 2;
+      state.center = Number(m.toPrecision(3)); $('center').value = state.center;
+      notes.push({ cls: 'info', text: `Middle value set to the median of the countries shown (${fmt(state.center)}). Type your own, such as 0 or a target, if that fits the question better.` });
+    }
+    const c = state.center;
+    // Auto range: distance from the middle that covers 98% of countries, so a few extremes don't wash out the rest.
+    const dev = vals.map(x => Math.abs(x - c)).sort((x, y) => x - y);
+    const auto = dev.length ? (dev.length >= 20 ? dev[Math.round(0.98 * (dev.length - 1))] : dev[dev.length - 1]) : 1;
+    const L = state.limit > 0 ? state.limit : (auto || 1);
+    const clipLo = vals.some(x => x < c - L), clipHi = vals.some(x => x > c + L);
+    // Automatic range: the colors stay symmetric (same distance = same strength on both sides), but the legend
+    // stops at the lowest and highest actual values, so it never shows impossible values such as 124%.
+    // A range typed by the user is shown in full.
+    let lo = c - L, hi = c + L;
+    if (!(state.limit > 0) && vals.length) { lo = Math.min(c, Math.max(lo, Math.min(...vals))); hi = Math.max(c, Math.min(hi, Math.max(...vals))); }
+    if (!vals.some(x => x < c) || !vals.some(x => x > c)) notes.push({ cls: 'warn', text: `All values are on one side of the middle value (${fmt(c)}). Check the middle value, or use one-sided colors.` });
+    const tDiv = z => Math.max(0, Math.min(1, 0.5 + (z - c) / (2 * L)));
+    return { kind: 'div', zOf: r => r.value, t: tDiv, bar: [tDiv(lo), tDiv(hi)],
+             interp: d3.interpolateRgbBasis(dark ? DIV_DARK : DIV_LIGHT),
+             title: `${v.unit || 'Value'} · middle = ${fmt(c)}${state.limit > 0 ? `, range ±${fmt(L)}` : ''}`,
+             ticks: [[lo, (clipLo && lo === c - L ? '≤ ' : '') + fmt(lo)], [c, fmt(c)], [hi, (clipHi && hi === c + L ? '≥ ' : '') + fmt(hi)]],
+             lo: v.lo || `Below ${fmt(c)}`, hi: v.hi || `Above ${fmt(c)}` };
+  }
+  if (state.scale === 'log') {
+    const dropped = rows.filter(r => !(r.value > 0)).length;
+    if (dropped) notes.push({ cls: 'warn', text: `Log scale: ${dropped} countries with zero or negative values are shown in gray. Switch to Linear or Rank to see them.` });
+    const [a, b] = ext(rows.filter(r => r.value > 0).map(r => Math.log10(r.value))), ticks = [];
+    for (let k = Math.ceil(a); k <= Math.floor(b); k++) ticks.push([k, fmt(10 ** k)]);
+    return { kind: 'seq', zOf: r => r.value > 0 ? Math.log10(r.value) : null, t: lin(a, b), interp: seqInterp, title: `${v.unit || 'Value'} · log scale`, ticks };
+  }
+  if (state.scale === 'rank') {
+    const sorted = [...rows].sort((x, y) => x.value - y.value);
+    const rank = new Map(sorted.map((r, i) => [r.iso3, sorted.length > 1 ? i / (sorted.length - 1) : 0.5]));
+    const ticks = sorted.length ? [0, 0.5, 1].map(p => [p, fmt(sorted[Math.round(p * (sorted.length - 1))].value) + (p === 0.5 ? ' (median)' : '')]) : [];
+    return { kind: 'seq', zOf: r => rank.get(r.iso3), t: z => z, interp: seqInterp, title: `${v.unit || 'Value'} · rank scale`, ticks };
+  }
+  // Linear: a few extreme countries (e.g. Monaco for density) can squash everyone else into one shade.
+  // When the full range is more than twice the 2nd–98th percentile range, color by that middle range instead
+  // and draw the outliers in the end colors (labelled ≤ / ≥, and listed in a note).
+  let [a, b] = ext(rows.map(r => r.value)), clipLo = false, clipHi = false;
+  const r = robustRange(rows.map(x => x.value));
+  if (r && (b - a) > 2 * (r[1] - r[0])) {
+    const lowOut = rows.filter(x => x.value < r[0]).sort((x, y) => x.value - y.value);
+    const highOut = rows.filter(x => x.value > r[1]).sort((x, y) => y.value - x.value);
+    [a, b] = r; clipLo = lowOut.length > 0; clipHi = highOut.length > 0;
+    const names = list => list.slice(0, 4).map(x => `${x.name} (${fmt(x.value)})`).join(', ') + (list.length > 4 ? `, +${list.length - 4} more` : '');
+    notes.push({ cls: 'info', text: `Color range set to ${fmt(a)}–${fmt(b)} so extreme values don't wash out the rest.` +
+      (highOut.length ? ` Drawn in the darkest color: ${names(highOut)}.` : '') + (lowOut.length ? ` Drawn in the lightest color: ${names(lowOut)}.` : '') });
+  }
+  // Very uneven data (most countries bunched at the low end) reads better on Log or Rank: offer a one-click switch.
+  const sv = rows.map(x => x.value).sort((x, y) => x - y), med = sv[Math.floor(sv.length / 2)];
+  if (sv.length >= 20 && med > 0 && sv[Math.round(0.95 * (sv.length - 1))] / med > 8) {
+    notes.push({ cls: 'info', text: 'This statistic is very uneven: most countries sit at the low end of the colors.',
+                 actions: [...(sv[0] > 0 ? [['log', 'Switch to Log']] : []), ['rank', 'Switch to Rank']] });
+  }
+  const ticks = d3.ticks(a, b, 4).filter(x => x > a + (b - a) * 0.12 && x < b - (b - a) * 0.12).map(x => [x, fmt(x)]);
+  ticks.unshift([a, (clipLo ? '≤ ' : '') + fmt(a)]); ticks.push([b, (clipHi ? '≥ ' : '') + fmt(b)]);
+  return { kind: 'seq', zOf: r => r.value, t: z => Math.max(0, Math.min(1, lin(a, b)(z))), interp: seqInterp, title: v.unit || 'Value', ticks };
+}
+
+// 2nd–98th percentile of a list of numbers (null if too few values to judge outliers).
+function robustRange(vals) {
+  if (vals.length < 20) return null;
+  const s = [...vals].sort((x, y) => x - y), q = p => s[Math.round(p * (s.length - 1))];
+  const lo = q(0.02), hi = q(0.98);
+  return hi > lo ? [lo, hi] : null;
+}
+
+// ---------- Render ----------
+function render() {
+  // Region labels follow the chosen region set; "Show" limits everything below to one region.
+  state.rows.forEach(r => r.region = regionOf(r.iso3));
+  const rows = state.rows.filter(r => inSel(r.iso3)), ids = Object.keys(state.countries).filter(inSel);
+  state.visRows = rows; state.visIso = new Map(rows.map(r => [r.iso3, r]));
+  const selName = state.show ? (regionOptions().find(([k]) => k === state.show)?.[1] || state.show) : '';
+  const atLatest = rows.filter(r => r.lag === 0).length, years = rows.map(r => r.year);
+  $('stats').innerHTML = (selName ? `<span>Showing: <b>${esc(selName)}</b></span>` : '') + (rows.length ? `
+    <span>Countries shown: <b>${rows.length}</b> of ${ids.length}</span>
+    <span>${state.year == null ? 'Latest year' : 'As of'}: <b>${state.maxYear}</b></span>
+    <span>${state.year == null ? 'At latest year' : `With ${state.year} data`}: <b>${atLatest}</b> (${Math.round(100*atLatest/rows.length)}%)</span>
+    <span>Oldest value shown: <b>${Math.min(...years)}</b></span>` : '');
+  const notes = [...(state.notes || [])];
+  if (selName) notes.push({ cls: 'info', text: `Showing ${selName} only (World Bank region). Colors, outliers and the table use these countries only; others are drawn pale.` });
+  if (!rows.length) notes.push({ cls: 'warn', text: 'No country-level data for this selection. The statistic may be archived or reported only for regions, or the filter hides every country.' });
+  else if (rows.length < ids.length * 0.5) notes.push({ cls: 'warn', text: `Sparse coverage: only ${rows.length} of ${ids.length} economies have a value. Gray countries have no data, not a value of zero.` });
+  if (rows.length && Math.min(...years) <= state.maxYear - 10) notes.push({ cls: 'warn', text: 'Some values are 10 or more years old. Compare across countries with caution.' });
+
+  const sc = buildScale(rows, notes);
+  state.out = computeOutliers(rows, notes);
+  $('warnings').innerHTML = notes.map(n => `<div class="${n.cls}">${esc(n.text)}` +
+    (n.actions || []).map(([v, label]) => ` <button class="btn ghost" data-scale="${v}" type="button">${esc(label)}</button>`).join('') +
+    (n.goto ? ` <button class="btn ghost" data-goto="${n.goto[0]}" type="button">${esc(n.goto[1])}</button>` : '') + `</div>`).join('');
+
+  // Two-sided colors use a gray midpoint, so "no data" switches to an outlined empty shape to stay distinct.
+  const ndOutline = sc.kind === 'div';
+  const nodata = ndOutline ? css('--surface') : css('--nodata');
+  const useHatch = state.hatch === 'on' && state.mode === 'value';
+  d3.selectAll('.h-light').attr('stroke', css('--surface'));
+  d3.selectAll('.h-dark').attr('stroke', css('--ink'));
+  const outside = css('--page');
+  fillSel.attr('fill', f => { if (!inSel(f.iso3)) return outside;
+                              const r = state.visIso.get(f.iso3); const z = r ? sc.zOf(r) : null; return z === null || z === undefined ? nodata : sc.interp(sc.t(z)); })
+         .classed('nd-outline', f => (ndOutline || !!state.show) && !state.visIso.has(f.iso3))
+         .classed('outside', f => !inSel(f.iso3));
+  hatchSel.attr('fill', f => { const r = state.visIso.get(f.iso3); const h = useHatch && r ? ageHatch(r.lag) : null; return h ? `url(#${h})` : 'none'; });
+  flagSel.classed('on', f => !!state.out?.flags.has(f.iso3)).classed('hl', false);
+  svg.attr('aria-label', `World map of ${state.view.name}`);
+
+  state.lastRender = { sc, rows, useHatch, nodata, ndOutline };
+  renderLegend(sc, rows, useHatch, nodata, ndOutline);
+  renderOutBox();
+  renderTable();
+  updateHash();
+  for (const id of ['csvBtn', 'svgBtn', 'pngBtn', 'zipBtn']) $(id).disabled = false;
+}
+
+// ---------- Outliers (robust z: distance from the median in units of 1.4826 × MAD) ----------
+const median = s => { const n = s.length, m = Math.floor(n / 2); return n % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+function computeOutliers(rows, notes) {
+  if (state.outliers !== 'on' || !rows.length) return null;
+  if (state.mode === 'year') { notes.push({ cls: 'info', text: 'Outlier flags apply to values, so they are hidden while "Color by: Data year" is selected.' }); return null; }
+  const useLog = rows.every(r => r.value > 0);
+  const tf = v => useLog ? Math.log10(v) : v, back = x => useLog ? 10 ** x : x;
+  const groups = new Map();
+  for (const r of rows) { const g = state.outScope === 'region' ? r.region : 'world'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(r); }
+  const flags = new Map(), skipped = [], flat = [];
+  for (const [g, rs] of groups) {
+    if (rs.length < OUT_MIN_GROUP) { skipped.push(`${g} (${rs.length})`); continue; }
+    const xs = rs.map(r => tf(r.value)).sort((a, b) => a - b), med = median(xs);
+    const mad = median(xs.map(x => Math.abs(x - med)).sort((a, b) => a - b));
+    if (!(mad > 0)) { flat.push(g); continue; } // more than half the values identical: distances undefined
+    for (const r of rs) {
+      const z = (tf(r.value) - med) / (MAD_SCALE * mad);
+      if (Math.abs(z) > state.outK) flags.set(r.iso3, { z, median: back(med), groupLabel: g === 'world' ? (state.show ? 'shown countries’' : 'world') : g });
+    }
+  }
+  const setName = 'World Bank region';
+  const where = state.outScope === 'region' ? `the median of their ${setName}` : state.show ? 'the median of the countries shown' : 'the world median';
+  notes.push({ cls: 'info', text: `${flags.size} countries flagged as outliers: more than ${state.outK} robust z from ${where}` +
+    `${useLog ? ', measured on a log scale' : ' (raw values: some are zero or negative, so a log scale is not possible)'}. ` +
+    'Flags mark values worth checking, not findings.' + (state.view?.letters ? ' For calculated values, check A and B: extreme ratios often come from very small numbers.' : '') +
+    (flags.size ? '' : ` Try a lower threshold such as 2.5${state.outScope === 'world' ? ', or compare with each country’s region' : ''}.`),
+    goto: flags.size ? ['outBox', 'See the list below the map ↓'] : null });
+  if (skipped.length) notes.push({ cls: 'warn', text: `Regions with fewer than ${OUT_MIN_GROUP} countries with data are not assessed: ${skipped.join(', ')}.` });
+  if (flat.length) notes.push({ cls: 'warn', text: `Not assessed because more than half the countries share the same value: ${flat.map(g => g === 'world' ? 'world' : g).join(', ')}.` });
+  return { flags, useLog };
+}
+
+function renderOutBox() {
+  const box = $('outBox'), out = state.out;
+  if (!out) { box.innerHTML = ''; return; }
+  const letters = state.view?.letters || [];
+  const list = [...out.flags].map(([iso, o]) => ({ ...state.byIso.get(iso), ...o })).sort((a, b) => Math.abs(b.z) - Math.abs(a.z));
+  if (!list.length) { box.innerHTML = `<h3>Flagged outliers (0)</h3><div class="lbl">No country is more than ${state.outK} robust z from the median. Try a lower threshold such as 2.5.</div>`; return; }
+  box.innerHTML = `<h3>Flagged outliers (${list.length}) <span class="lbl">· sorted by distance from the median · outlined on the map · hover a row to find it</span></h3>
+    <div class="tablewrap"><table><thead><tr><th>Country</th><th>Direction</th><th class="num">Robust z</th><th class="num">Value</th><th class="num">Median compared with</th>
+    ${letters.map(L => `<th class="num">${L}</th>`).join('')}<th class="num">Year</th></tr></thead><tbody>` +
+    list.map(r => `<tr data-iso="${r.iso3}"><td>${esc(r.name)}${state.outScope === 'region' ? ` <span class="lbl">${esc(r.region)}</span>` : ''}</td>` +
+      `<td class="${r.z > 0 ? 'dir-hi' : 'dir-lo'}">${r.z > 0 ? '▲ high' : '▼ low'}</td><td class="num">${r.z > 0 ? '+' : '−'}${Math.abs(r.z).toFixed(1)}</td>` +
+      `<td class="num">${fmt(r.value)}</td><td class="num">${fmt(r.median)}</td>` +
+      letters.map(L => `<td class="num${r.filled?.includes(L) ? ' filled' : ''}">${fmt(r.vals[L])}</td>`).join('') + `<td class="num">${r.year}</td></tr>`).join('') +
+    `</tbody></table></div>`;
+}
+$('outBox').addEventListener('mouseover', e => { const tr = e.target.closest('tr[data-iso]'); flagSel.classed('hl', f => !!tr && f.iso3 === tr.dataset.iso); });
+$('outBox').addEventListener('mouseleave', () => flagSel.classed('hl', false));
+
+function renderLegend(sc, rows, useHatch, nodata, ndOutline) {
+  const L = $('legend'); L.innerHTML = '';
+  const bw = 300, bh = 10;
+  const box = d3.select(L).append('div');
+  box.append('div').text(sc.title);
+  if (sc.kind === 'div') box.append('div').attr('class', 'ends').html(`<span>← ${esc(sc.lo)}</span><span>${esc(sc.hi)} →</span>`);
+  const s = box.append('svg').attr('width', bw).attr('height', bh + 22);
+  const gid = 'grad-' + Date.now();
+  const grad = s.append('defs').append('linearGradient').attr('id', gid);
+  const [b0, b1] = sc.bar || [0, 1], pos = z => b1 > b0 ? (sc.t(z) - b0) / (b1 - b0) : 0.5;
+  d3.range(0, 1.001, 0.0625).forEach(o => grad.append('stop').attr('offset', o).attr('stop-color', sc.interp(b0 + o * (b1 - b0))));
+  s.append('rect').attr('width', bw).attr('height', bh).attr('rx', 2).attr('fill', `url(#${gid})`);
+  sc.ticks.forEach(([z, label]) => {
+    const x = pos(z) * bw;
+    s.append('line').attr('x1', x).attr('x2', x).attr('y1', bh).attr('y2', bh + 4).attr('stroke', css('--axis'));
+    s.append('text').attr('x', x).attr('y', bh + 16).attr('text-anchor', x < 15 ? 'start' : x > bw - 15 ? 'end' : 'middle').text(label);
+  });
+  const age = d3.select(L).append('div');
+  const ndSwatch = parent => { const sp = parent.append('span'); const sv = sp.append('svg').attr('width', 36).attr('height', 18);
+    sv.append('rect').attr('x', .5).attr('y', .5).attr('width', 35).attr('height', 17).attr('rx', 2).attr('fill', nodata).attr('stroke', ndOutline ? css('--axis') : 'none');
+    sp.append('span').text(state.excluded?.size ? 'No data / hidden by filter' : 'No data'); };
+  if (!useHatch) {
+    age.append('div').text(state.mode === 'year' ? 'Color shows data year.' : 'Stripes off: all values drawn solid regardless of year.');
+    ndSwatch(age.append('div').attr('class', 'age-legend')); return;
+  }
+  age.append('div').text(state.year == null ? `Data age (latest year = ${state.maxYear})` : `Data age (years before ${state.year})`);
+  const row = age.append('div').attr('class', 'age-legend');
+  const mid = sc.kind === 'div' ? sc.interp(0.85) : sc.interp(0.55);
+  AGE_LEVELS.forEach(l => {
+    const sp = row.append('span');
+    const sw = sp.append('svg').attr('width', 36).attr('height', 18);
+    sw.append('rect').attr('width', 36).attr('height', 18).attr('rx', 2).attr('fill', mid);
+    if (l.id) sw.append('rect').attr('width', 36).attr('height', 18).attr('rx', 2).attr('fill', `url(#${l.id})`);
+    const n = rows.filter(r => (ageHatch(r.lag) || null) === l.id).length;
+    sp.append('span').text(`${l.label} (${n})`);
+  });
+  ndSwatch(row);
+}
+
+// ---------- Address (URL) state: the view, plus every display setting that differs from the default ----------
+function settingsParams() {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(DEFAULTS)) if (state[k] !== v && !(k === 'outScope' && state.outliers !== 'on')) p.set(k, state[k]);
+  if (state.pal === 'div') { if (state.centerSet) p.set('center', state.center); if (state.limit) p.set('range', state.limit); }
+  if (state.outliers === 'on' && state.outK !== 3) p.set('k', state.outK);
+  if (state.show) p.set('show', state.show);
+  if (state.year != null) p.set('year', state.year);
+  if (!(state.sortK === 'value' && state.sortDir === -1)) p.set('sort', `${state.sortK}.${state.sortDir > 0 ? 'asc' : 'desc'}`);
+  const z = state.zoomT; if (z && (z.k !== 1 || z.x || z.y)) p.set('zoom', [z.k, z.x, z.y].map(n => +n.toFixed(2)).join(','));
+  return p.toString();
+}
+function updateHash() {
+  if (!state.view) return;
+  const s = settingsParams();
+  history.replaceState(null, '', '#' + state.view.hash + (s ? '@' + s : ''));
+}
+function applySettings(p) {
+  for (const k of Object.keys(DEFAULTS)) { const v = p.get(k); if (v && $(k).querySelector(`[data-v="${CSS.escape(v)}"]`)) setSeg(k, v); }
+  const show = p.get('show'); state.show = show && regionOptions().some(([k]) => k === show) ? show : ''; fillShowSel();
+  const yr = parseInt(p.get('year'), 10); if (yr >= 1960 && yr <= THIS_YEAR) { state.year = yr; renderYearSel(); }
+  if (p.has('center')) { state.center = parseFloat(p.get('center')) || 0; $('center').value = state.center; state.centerSet = true; }
+  else if (p.get('pal') === 'div') { state.center = 0; $('center').value = 0; state.centerSet = true; } // links made before 0.4.2
+  if (p.has('range')) { const v = parseFloat(p.get('range')); state.limit = v > 0 ? v : null; $('limit').value = state.limit ?? ''; }
+  if (p.has('k')) { const v = parseFloat(p.get('k')); if (v > 0) { state.outK = v; $('outK').value = v; } }
+  const sort = p.get('sort')?.split('.');
+  if (sort?.length === 2) { state.sortK = sort[0]; state.sortDir = sort[1] === 'asc' ? 1 : -1; }
+  const z = p.get('zoom')?.split(',').map(Number);
+  if (z?.length === 3 && z.every(isFinite) && z[0] >= 1) state.pendingZoom = z;
+}
+
+function renderTable() {
+  const letters = state.view?.letters || [];
+  const cols = [['name','Country'], ['region','Region'], ['value','Value',1], ...letters.map(L => [L, L, 1]), ['year','Year',1], ['lag','Years behind',1]];
+  $('tbl').querySelector('thead').innerHTML = '<tr>' + cols.map(([k, l, n]) => `<th data-k="${k}" class="${n ? 'num' : ''}">${l}${state.sortK === k ? (state.sortDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('') + '</tr>';
+  const k = state.sortK, dir = state.sortDir, get = r => /^[A-L]$/.test(k) ? r.vals?.[k] : r[k];
+  const rows = [...(state.visRows || state.rows)].sort((a,b) => (get(a) > get(b) ? 1 : get(a) < get(b) ? -1 : 0) * dir);
+  const missing = Object.keys(state.countries).filter(id => inSel(id) && !state.byIso.has(id))
+                    .map(id => ({ id, name: state.countries[id].name, region: regionOf(id) }))
+                    .sort((a,b) => a.name.localeCompare(b.name));
+  const blanks = letters.map(() => '<td></td>').join('');
+  $('tbl').querySelector('tbody').innerHTML =
+    rows.map(r => `<tr class="${r.lag >= 2 ? 'stale' : ''}"><td>${esc(r.name)}</td><td>${esc(r.region)}</td><td class="num">${fmt(r.value)}</td>` +
+                  letters.map(L => `<td class="num${r.filled?.includes(L) ? ' filled' : ''}"${r.filled?.includes(L) ? ' title="Blank, treated as 0"' : ''}>${fmt(r.vals[L])}</td>`).join('') +
+                  `<td class="num">${r.year}</td><td class="num">${r.lag || ''}</td></tr>`).join('') +
+    missing.map(m => `<tr class="stale"><td>${esc(m.name)}</td><td>${esc(m.region)}</td><td class="num">${state.excluded?.has(m.id) ? 'hidden by filter' : 'no data'}</td>${blanks}<td></td><td></td></tr>`).join('');
+}
+
+// ---------- Search pickers ----------
+const norm = s => s.toLowerCase().replace(/[^a-z0-9.%$]+/g, ' '); // ignore punctuation except '.' (codes), % and $
+function findIndicators(q, limit = 80) {
+  const terms = norm(q).trim().split(/\s+/).filter(Boolean);
+  if (!terms.length) return [];
+  // Rank: exact name or code first, then names starting with the query, then all words in the name, then matches via topics.
+  const qn = norm(q).trim();
+  const rank = i => { const n = norm(i.name), c = norm(i.id);
+    return n === qn || c === qn ? 0 : n.startsWith(qn) || c.startsWith(qn) ? 1 : terms.every(t => n.includes(t) || c.includes(t)) ? 2 : 3; };
+  return state.indicators.filter(i => { const h = norm(i.name + ' ' + i.id + ' ' + i.topics.join(' ')); return terms.every(t => h.includes(t)); })
+    .map((i, n) => [rank(i), n, i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, limit).map(x => x[2]);
+}
+function makePicker(input, box, onPick) {
+  let matches = [], active = -1;
+  const close = () => box.style.display = 'none';
+  input.addEventListener('input', () => {
+    matches = findIndicators(input.value); active = -1;
+    if (!input.value.trim()) return close();
+    box.innerHTML = matches.length ? matches.map((i,n) => `<div data-n="${n}">${esc(i.name)}<small>${i.id}${i.topics.length ? ' · ' + esc(i.topics.join(', ')) : ''}</small></div>`).join('')
+                                   : '<div><small>No matching statistics</small></div>';
+    box.style.display = 'block';
+  });
+  const choose = n => { const i = matches[n]; if (!i) return; close(); input.value = ''; onPick(i.id); };
+  input.addEventListener('keydown', e => {
+    const items = [...box.querySelectorAll('div[data-n]')];
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); active = Math.max(0, Math.min(items.length-1, active + (e.key==='ArrowDown'?1:-1)));
+      items.forEach((el,n) => el.classList.toggle('active', n === active)); items[active]?.scrollIntoView({ block: 'nearest' }); }
+    if (e.key === 'Enter') choose(active < 0 ? 0 : active);
+    if (e.key === 'Escape') close();
+  });
+  box.addEventListener('click', e => { const d = e.target.closest('div[data-n]'); if (d) choose(+d.dataset.n); });
+  document.addEventListener('click', e => { if (!input.parentElement.contains(e.target)) close(); });
+}
+
+// ---------- Tabs & combo builder ----------
+function setTab(which) {
+  state.tab = which;
+  for (const [t, panel] of [['single', 'panelSingle'], ['combo', 'panelCombo'], ['adv', 'panelAdv']]) {
+    document.querySelector(`[data-tab="${t}"]`).setAttribute('aria-selected', t === which); $(panel).hidden = t !== which;
+  }
+  document.body.classList.toggle('combo-mode', which === 'combo');
+  document.body.classList.toggle('adv-mode', which === 'adv');
+  $('browseHint').textContent = which === 'combo' ? 'Click a name to map it on its own, or use A / B to put it into the combined statistic.'
+                              : which === 'adv' ? 'Click a name to map it on its own, or use “+ Calc” to add it as the next letter in the advanced calculation.'
+                              : 'Click a name to map it. Topics come from the World Bank; some statistics sit in more than one topic.';
+}
+function setSlot(slot, id) {
+  state.combo[slot] = id;
+  const el = $(slot === 'a' ? 'chosenA' : 'chosenB');
+  el.innerHTML = id ? `<b>${esc(indInfo(id).name)}</b> · ${esc(id)}` : 'Not chosen';
+  updateFormula();
+}
+function updateFormula() {
+  const { a, b } = state.combo, op = $('op').value, k = +$('mult').value;
+  $('mapCombo').disabled = !(a && b);
+  $('swapAB').disabled = !(a || b);
+  $('formula').innerHTML = a && b ? `${state.comboLive ? 'Showing' : 'Will map'}: <b>${esc(comboLabel(a, b, op, k))}</b>` : 'Choose statistic A and statistic B.';
+  // Once a combination has been mapped, later changes recalculate straight away (the data is already downloaded).
+  if (state.comboLive && a && b) loadCombo(a, b, op, k).catch(showError);
+}
+document.querySelectorAll('.tabs [data-tab]').forEach(b => b.onclick = () => setTab(b.dataset.tab));
+$('op').onchange = updateFormula; $('mult').onchange = updateFormula;
+$('swapAB').onclick = () => {
+  // Swap without recalculating twice, then update once (recalculates if the map is already showing this combination).
+  const { a, b } = state.combo, live = state.comboLive;
+  state.comboLive = false; setSlot('a', b); setSlot('b', a); state.comboLive = live; updateFormula();
+};
+$('mapCombo').onclick = () => { if (state.combo.a && state.combo.b) { state.comboLive = true; updateFormula(); } };
+
+// Advanced wiring
+$('advPreset').innerHTML += ADV_PRESETS.map(p => `<option value="${p.id}">${esc(p.label)}</option>`).join('');
+$('advPreset').onchange = e => { const p = ADV_PRESETS.find(x => x.id === e.target.value); if (p) applyPreset(p); };
+$('advAdd').onclick = () => { if (adv.slots.length < LETTERS.length) { adv.slots.push({ id: null, zero: false }); renderSlots(); advChanged(); } };
+for (const id of ['advFormula', 'advFilter', 'advName', 'advUnit', 'advLo', 'advHi']) $(id).addEventListener('input', () => { if (id === 'advFormula' || id === 'advFilter') adv.caveat = ''; advChanged(); });
+$('advRun').onclick = () => { if (!validateAdv()) return; loadAdvanced(readAdv()).then(() => { adv.ran = true; adv.dirty = false; validateAdv(); }).catch(showError); };
+
+// ---------- Browse datasets ----------
+function buildBrowse() {
+  $('browseCount').textContent = `· ${state.indicators.length.toLocaleString()} statistics`;
+  $('featured').innerHTML = FEATURED.filter(([id]) => state.byId.has(id))
+    .map(([id, label]) => `<button class="chip" data-id="${id}" title="${esc(indInfo(id).name)}">${esc(label)}</button>`).join('');
+  renderTopics('');
+}
+function renderTopics(filter) {
+  const list = filter.trim() ? findIndicators(filter, 5000) : state.indicators;
+  const groups = new Map();
+  for (const i of list) for (const tp of (i.topics.length ? i.topics : ['Other / no topic'])) {
+    if (!groups.has(tp)) groups.set(tp, []); groups.get(tp).push(i);
+  }
+  const names = [...groups.keys()].sort((a, b) => a === 'Other / no topic' ? 1 : b === 'Other / no topic' ? -1 : a.localeCompare(b));
+  $('topics').innerHTML = names.length ? names.map(tp => `<details data-topic="${esc(tp)}"${filter.trim() ? ' open' : ''}><summary>${esc(tp)} <span>(${groups.get(tp).length})</span></summary><div class="ilist"></div></details>`).join('')
+                                       : '<p class="note">Nothing matches that filter.</p>';
+  const fill = d => { if (d.dataset.filled) return; d.dataset.filled = 1;
+    d.querySelector('.ilist').innerHTML = groups.get(d.dataset.topic).sort((a,b) => a.name.localeCompare(b.name)).map(i =>
+      `<div class="irow"><span class="nm" data-id="${i.id}">${esc(i.name)} <small>${i.id}</small></span>` +
+      `<span class="slot"><button class="btn ghost" data-slot="a" data-id="${i.id}">A</button><button class="btn ghost" data-slot="b" data-id="${i.id}">B</button></span>` +
+      `<span class="addcalc"><button class="btn ghost" data-calc="${i.id}">+ Calc</button></span></div>`).join(''); };
+  $('topics').querySelectorAll('details').forEach(d => { if (d.open) fill(d); d.addEventListener('toggle', () => d.open && fill(d)); });
+}
+let filterTimer;
+$('browseFilter').addEventListener('input', e => { clearTimeout(filterTimer); filterTimer = setTimeout(() => renderTopics(e.target.value), 200); });
+$('browse').addEventListener('click', e => {
+  const slotBtn = e.target.closest('[data-slot]');
+  if (slotBtn) { setSlot(slotBtn.dataset.slot, slotBtn.dataset.id); $('panelCombo').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
+  const calcBtn = e.target.closest('[data-calc]');
+  if (calcBtn) {
+    const empty = adv.slots.find(s => !s.id);
+    if (empty) empty.id = calcBtn.dataset.calc;
+    else if (adv.slots.length < LETTERS.length) adv.slots.push({ id: calcBtn.dataset.calc, zero: false });
+    else { $('advMsg').className = 'err'; $('advMsg').textContent = `All ${LETTERS.length} letters are in use. Remove one first.`; return; }
+    renderSlots(); advChanged(); $('panelAdv').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return;
+  }
+  const pick = e.target.closest('.nm, .chip');
+  if (pick) { loadSingle(pick.dataset.id).catch(showError); $('title').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+});
+$('browseBtn').onclick = () => { const open = $('browse').hidden; $('browse').hidden = !open; $('browseBtn').setAttribute('aria-pressed', open);
+  if (open) $('browse').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+
+// ---------- Toggles & reset ----------
+function setSeg(key, val) { state[key] = val; $(key).querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === val)); if (key === 'pal' || key === 'outliers' || key === 'mode') syncDivOpts(); }
+function syncDivOpts() {
+  document.querySelectorAll('.divopt').forEach(el => el.hidden = state.pal !== 'div');
+  document.querySelectorAll('.outopt').forEach(el => el.hidden = state.outliers !== 'on');
+  // Scale has no effect with Color by: Data year or with Two-sided colors: grey it out and say why on hover.
+  const why = state.mode === 'year' ? 'Not used with Color by: Data year (colors show the year of each value)'
+            : state.pal === 'div' ? 'Not used with Two-sided colors (they always use a linear scale around the middle value)' : '';
+  $('scale').querySelectorAll('button').forEach(x => { x.setAttribute('aria-disabled', why ? 'true' : 'false'); x.title = why; });
+}
+$('outK').addEventListener('input', e => { const v = parseFloat(e.target.value); if (v > 0) { state.outK = v; if (state.view) render(); } });
+for (const key of ['mode', 'scale', 'hatch', 'pal', 'outliers', 'outScope']) {
+  $(key).addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.getAttribute('aria-disabled') === 'true') return;
+    setSeg(key, b.dataset.v);
+    if (state.view) render(); });
+}
+$('showSel').addEventListener('change', e => { state.show = e.target.value; if (state.view) render(); zoomToSelection(); renderYearSel(); });
+$('yearSel').addEventListener('change', e => setYear(e.target.value));
+$('yearPrev').onclick = () => { const o = [...$('yearSel').options].filter(x => !x.disabled), i = o.findIndex(x => x.value === $('yearSel').value); if (o[i + 1]) setYear(o[i + 1].value); };
+$('yearNext').onclick = () => { const o = [...$('yearSel').options].filter(x => !x.disabled), i = o.findIndex(x => x.value === $('yearSel').value); if (i > 0) setYear(o[i - 1].value); };
+$('warnings').addEventListener('click', e => {
+  const b = e.target.closest('[data-scale]'); if (b) { setSeg('scale', b.dataset.scale); render(); return; }
+  const g = e.target.closest('[data-goto]'); if (g) $(g.dataset.goto).scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+$('center').addEventListener('input', e => { const v = parseFloat(e.target.value); state.center = isFinite(v) ? v : 0; state.centerSet = true; if (state.view) render(); });
+$('limit').addEventListener('input', e => { const v = parseFloat(e.target.value); state.limit = v > 0 ? v : null; if (state.view) render(); });
+$('tbl').querySelector('thead').addEventListener('click', e => { const th = e.target.closest('th'); if (!th) return;
+  const k = th.dataset.k; state.sortDir = state.sortK === k ? -state.sortDir : (k === 'name' || k === 'region' ? 1 : -1); state.sortK = k; renderTable(); updateHash(); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => state.view && render());
+
+function resetAdv() {
+  adv.slots = [{ id: null, zero: false }, { id: null, zero: false }]; adv.caveat = ''; adv.ran = false; adv.dirty = false;
+  for (const id of ['advFormula', 'advFilter', 'advName', 'advUnit', 'advLo', 'advHi']) $(id).value = '';
+  $('advPreset').value = ''; renderSlots(); validateAdv();
+}
+$('resetBtn').onclick = () => {
+  for (const [k, v] of Object.entries(DEFAULTS)) setSeg(k, v);
+  state.center = 0; state.limit = null; $('center').value = 0; $('limit').value = ''; state.centerSet = false;
+  state.outK = 3; $('outK').value = 3; state.show = ''; fillShowSel(); state.year = null; renderYearSel();
+  state.sortK = 'value'; state.sortDir = -1;
+  state.comboLive = false; setSlot('a', null); setSlot('b', null); $('op').value = 'div'; $('mult').value = '1'; updateFormula();
+  resetAdv();
+  setTab('single'); $('search').value = ''; $('browseFilter').value = ''; renderTopics('');
+  $('browse').hidden = true; $('browseBtn').setAttribute('aria-pressed', false);
+  resetZoom(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  loadSingle(DEFAULT_IND).catch(showError);
+};
+
+// ---------- CSV export: the countries shown, full-precision values, and how they were produced ----------
+function csvCell(v) {
+  if (v === null || v === undefined) return '';
+  const s = String(v);
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+function buildCSV(now) {
+  const v = state.view;
+  const letters = v.letters || [], out = state.out, rows = state.visRows || state.rows;
+  const wbRegion = iso => state.countries[iso]?.region || '';
+  const selName = state.show ? (regionOptions().find(([k]) => k === state.show)?.[1] || state.show) : 'All countries';
+  // Metadata block: two columns (label, value), then a blank line, then the table.
+  const meta = [
+    ['World Country Dashboard export', ''],
+    ['Statistic', v.name],
+    ['Code / formula', v.code],
+    // One row per letter: what A, B, … stand for (the same letters head the value columns below).
+    ...letters.map(L => { const s = v.slots?.find(x => x.L === L), id = s?.id || v.letterIds?.[L];
+      return [`${L} =`, `${indInfo(id).name} (${id})${s?.zero ? '; blank treated as 0 when the country has no value at all' : ''}`]; }),
+    ['Units', v.unit || ''],
+    ['Source', v.letters ? 'Calculated in the dashboard from World Bank World Development Indicators (not a World Bank figure)' : 'World Bank, World Development Indicators (api.worldbank.org/v2)'],
+    ['Year', state.year == null ? 'Latest' : `As of ${state.year}`],
+    ['Year rule', v.yearRule],
+    ...(state.year == null ? [] : [['Revisions', "Values are the World Bank's current figures for those years, which may differ from figures published at the time."]]),
+    ['World Bank data last updated', v.lastupdated || 'unknown'],
+    ['Downloaded', localStamp(now)],
+    ['Countries included', `${selName}${state.show ? ' (World Bank region)' : ''}`],
+    ['Outlier flags', out ? `robust z > ${state.outK} from the ${state.outScope === 'region' ? 'World Bank region' : (state.show ? 'shown countries' : 'world')} median, ${out.useLog ? 'log scale' : 'raw values'}` : 'off'],
+    ['Dashboard view (to reopen: paste this after world-dashboard.html in the browser address)', '#' + location.hash.slice(1)],
+    ...((state.notes || []).map(n => [state.show ? 'Note (whole calculation, all countries)' : 'Note', n.text])),
+  ];
+  const head = ['country', 'iso3', 'world_bank_region', 'value', 'year', state.year == null ? 'years_behind_latest' : `years_behind_${state.year}`, 'status',
+                ...letters.flatMap(L => { const id = v.slots?.find(x => x.L === L)?.id || v.letterIds?.[L];
+                                          return v.slots ? [`${L} = ${id}`, `${L}_blank_treated_as_0`] : [`${L} = ${id}`]; }), 'outlier_robust_z', 'outlier_direction'];
+  const body = [...rows].sort((a, b) => a.name.localeCompare(b.name)).map(r => {
+    const o = out?.flags.get(r.iso3);
+    return [r.name, r.iso3, wbRegion(r.iso3), r.value, r.year, r.lag, 'value',
+            ...letters.flatMap(L => v.slots ? [r.vals[L], r.filled?.includes(L) ? 'yes' : ''] : [r.vals[L]]),
+            o ? +o.z.toFixed(3) : '', o ? (o.z > 0 ? 'high' : 'low') : ''];
+  });
+  const missing = Object.keys(state.countries).filter(id => inSel(id) && !state.byIso.has(id))
+    .sort((a, b) => state.countries[a].name.localeCompare(state.countries[b].name))
+    .map(id => [state.countries[id].name, id, wbRegion(id), '', '', '',
+                state.excluded?.has(id) ? 'hidden by filter' : 'no data', ...letters.flatMap(() => v.slots ? ['', ''] : ['']), '', '']);
+  const lines = [...meta, [], head, ...body, ...missing].map(r => r.map(csvCell).join(','));
+  // UTF-8 byte-order mark so Excel shows accented names (Côte d'Ivoire, São Tomé) correctly.
+  return new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+}
+// One file name for every export of this view: <statistic>_<YYYY-MM-DD_HHMM> (local time).
+function exportBase(now) {
+  // Shorten the statistic's name, then add the year, so a long name never cuts the year off.
+  const base = state.view.name.replace(/ \(as of \d{4}\)$/, '');
+  const slug = (base.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60).replace(/-$/, '') || 'map') +
+               (state.year == null ? '' : `-as-of-${state.year}`);
+  const p = n => String(n).padStart(2, '0');
+  return `${slug}_${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}_${p(now.getHours())}${p(now.getMinutes())}`;
+}
+// Local date-time with its UTC offset, e.g. "2026-11-28 11:47 (UTC+2)", so CSV and image agree with the file name.
+function localStamp(now) {
+  const p = n => String(n).padStart(2, '0');
+  const off = -now.getTimezoneOffset(), sign = off >= 0 ? '+' : '-', a = Math.abs(off);
+  const zone = 'UTC' + (off === 0 ? '' : sign + Math.floor(a / 60) + (a % 60 ? ':' + p(a % 60) : ''));
+  return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())} ${p(now.getHours())}:${p(now.getMinutes())} (${zone})`;
+}
+function saveBlob(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+$('csvBtn').onclick = () => { if (!state.view) return; const now = new Date(); saveBlob(buildCSV(now), exportBase(now) + '.csv'); };
+
+// ---------- Map export: SVG, PNG, and a zip with SVG + PNG + CSV ----------
+// The export is a fresh, self-contained SVG: title, the map as currently shown (zoom included), legend, and source.
+// It is always drawn in the light theme so it suits documents, whatever theme the screen uses.
+const EXP_W = 1200, EXP_PAD = 28, EXP_PNG_SCALE = 2;
+const EXP_FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+function wrapText(text, maxW, size) {
+  const maxC = Math.max(10, Math.floor(maxW / (size * 0.55))), lines = [];
+  let line = '';
+  // keep "A = CODE" together: the spaces around "=" become non-breaking, and lines break only at ordinary spaces
+  for (const w of String(text).replace(/ = /g, ' = ').split(/[ \t\r\n]+/)) {
+    if (line && (line + ' ' + w).length > maxC) { lines.push(line); line = w; } else line = line ? line + ' ' + w : w;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+function withLightTheme(fn) {
+  const root = document.documentElement, prev = root.getAttribute('data-theme'), dark = isDark();
+  if (dark) { root.setAttribute('data-theme', 'light'); render(); }
+  try { return fn(); }
+  finally { if (dark) { if (prev === null) root.removeAttribute('data-theme'); else root.setAttribute('data-theme', prev); render(); } }
+}
+function buildExportSVG(now) {
+  return withLightTheme(() => {
+    const v = state.view, L = state.lastRender, sc = L.sc;
+    const ink = '#191919', ink2 = '#666666', axis = '#c2c2c2';
+    // Unzoomed: crop the frame to the land outline (the on-screen frame is taller than the world). Zoomed: keep what is on screen.
+    const zt = d3.zoomTransform(document.querySelector('#map svg')), unzoomed = zt.k === 1 && !zt.x && !zt.y;
+    const [[bx0, by0], [bx1, by1]] = unzoomed ? geoPathFn.bounds({ type: 'FeatureCollection', features: state.features }) : [[0, 0], [W, H]];
+    const vb = [bx0 - 4, by0 - 4, bx1 - bx0 + 8, by1 - by0 + 8];
+    const mapW = EXP_W - 2 * EXP_PAD, mapH = Math.round(vb[3] * mapW / vb[2]);
+    const T = (x, y, txt, size, o = {}) => `<text x="${x}" y="${y}" font-size="${size}" fill="${o.fill || ink}"` +
+      `${o.weight ? ` font-weight="${o.weight}"` : ''}${o.anchor ? ` text-anchor="${o.anchor}"` : ''}>${esc(txt)}</text>`;
+    const parts = []; let y = EXP_PAD;
+
+    // Title and subtitle
+    for (const line of wrapText(v.name, mapW, 22)) { y += 27; parts.push(T(EXP_PAD, y, line, 22, { weight: 700 })); }
+    const selName = state.show ? (regionOptions().find(([k]) => k === state.show)?.[1] || state.show) : '';
+    const sub = [v.code];
+    if (selName) sub.push(`Showing ${selName} only (World Bank region)`);
+    if (sc.kind === 'div') sub.push(`Two-sided colors around ${fmt(state.center)}`);
+    for (const s of sub) for (const line of wrapText(s, mapW, 12)) { y += 17; parts.push(T(EXP_PAD, y, line, 12, { fill: ink2 })); }
+    y += 12;
+
+    // The map: a copy of the on-screen SVG with every style written in, so it looks the same outside the dashboard.
+    const src = document.querySelector('#map svg'), clone = src.cloneNode(true);
+    const srcPaths = src.querySelectorAll('path'), clonePaths = clone.querySelectorAll('path');
+    srcPaths.forEach((p, i) => {
+      const c = clonePaths[i], cs = getComputedStyle(p);
+      if (p.classList.contains('hatch') && p.getAttribute('fill') === 'none') { c.remove(); return; }  // no stripes: not needed
+      if (p.classList.contains('flag') && !p.classList.contains('on')) { c.remove(); return; }         // not an outlier
+      c.setAttribute('fill', p.classList.contains('flag') ? 'none' : (p.getAttribute('fill') || cs.fill));
+      c.setAttribute('stroke', p.classList.contains('hatch') ? 'none' : cs.stroke);
+      c.setAttribute('stroke-width', p.classList.contains('flag') ? '2.2' : (p.classList.contains('hatch') ? '0' : cs.strokeWidth));
+      if (!p.classList.contains('hatch')) c.setAttribute('vector-effect', 'non-scaling-stroke');
+      c.removeAttribute('class');
+    });
+    parts.push(`<svg x="${EXP_PAD}" y="${y}" width="${mapW}" height="${mapH}" viewBox="${vb.join(' ')}">${clone.innerHTML}</svg>`);
+    y += mapH + 18;
+
+    // Legend: color bar on the left, data age / no data / outliers on the right
+    const bw = 360, lx = EXP_PAD; let ly = y;
+    parts.push(T(lx, ly + 12, sc.title, 12, { fill: ink2 })); ly += 22;
+    if (sc.kind === 'div') { parts.push(T(lx, ly + 11, '← ' + sc.lo, 12, { weight: 600 }), T(lx + bw, ly + 11, sc.hi + ' →', 12, { weight: 600, anchor: 'end' })); ly += 18; }
+    const [b0, b1] = sc.bar || [0, 1], pos = z => b1 > b0 ? (sc.t(z) - b0) / (b1 - b0) : 0.5;
+    parts.push(`<defs><linearGradient id="expgrad">${d3.range(0, 1.001, 0.0625).map(o => `<stop offset="${o}" stop-color="${sc.interp(b0 + o * (b1 - b0))}"/>`).join('')}</linearGradient></defs>`);
+    parts.push(`<rect x="${lx}" y="${ly}" width="${bw}" height="12" rx="2" fill="url(#expgrad)"/>`);
+    for (const [z, label] of sc.ticks) {
+      const x = lx + pos(z) * bw;
+      parts.push(`<line x1="${x}" x2="${x}" y1="${ly + 12}" y2="${ly + 16}" stroke="${axis}"/>`,
+                 T(x, ly + 29, label, 11, { fill: ink2, anchor: x < lx + 15 ? 'start' : x > lx + bw - 15 ? 'end' : 'middle' }));
+    }
+    const leftBottom = ly + 36;
+    let rx = lx + bw + 50, ry = y; const rMax = EXP_W - EXP_PAD;
+    const swatch = (fill, label, extra = '') => {
+      const wTxt = label.length * 6.6 + 10;
+      if (rx + 42 + wTxt > rMax) { rx = lx + bw + 50; ry += 26; }
+      parts.push(`<rect x="${rx}" y="${ry}" width="36" height="18" rx="2" fill="${fill}"${extra}/>`);
+      return () => { parts.push(T(rx + 42, ry + 13, label, 12, { fill: ink2 })); rx += 42 + wTxt; };
+    };
+    if (L.useHatch) {
+      parts.push(T(rx, ry + 12, state.year == null ? `Data age (latest year = ${state.maxYear})` : `Data age (years before ${state.year})`, 12, { fill: ink2 })); ry += 20;
+      const mid = sc.kind === 'div' ? sc.interp(0.85) : sc.interp(0.55);
+      for (const l of AGE_LEVELS) {
+        const n = L.rows.filter(r => (ageHatch(r.lag) || null) === l.id).length;
+        const done = swatch(mid, `${l.label} (${n})`);
+        if (l.id) parts.push(`<rect x="${rx}" y="${ry}" width="36" height="18" rx="2" fill="url(#${l.id})"/>`);
+        done();
+      }
+    } else { parts.push(T(rx, ry + 12, state.mode === 'year' ? 'Color shows data year.' : 'Old data not striped.', 12, { fill: ink2 })); ry += 20; }
+    swatch(L.nodata, state.excluded?.size ? 'No data / hidden by filter' : 'No data', L.ndOutline ? ` stroke="${axis}"` : '')();
+    if (state.out?.flags.size) swatch('none', `Flagged outlier (${state.out.flags.size})`, ` stroke="${ink}" stroke-width="2"`)();
+    if (state.show) swatch(css('--page'), 'Outside the selection', ` stroke="${axis}"`)();
+    y = Math.max(leftBottom, ry + 26) + 10;
+
+    // Footer: source, dates, and the notes that explain how a calculation was made
+    const when = localStamp(now);
+    const foot = [
+      v.letters ? 'Calculated in the World Country Dashboard from World Bank World Development Indicators. Not a World Bank figure.'
+                : 'Source: World Bank, World Development Indicators (api.worldbank.org).',
+      `World Bank data last updated ${v.lastupdated || 'unknown'} · ${state.year == null ? `latest year shown ${state.maxYear ?? '—'}` : `as of ${state.year} (values from ${winText(yearWindow(state.year))})`} · image made ${when}.`,
+      `Year rule: ${v.yearRule}.${state.year == null ? '' : ' Values are the World Bank\'s current figures for those years, which may differ from figures published at the time.'}`,
+      ...((state.notes || []).map(n => 'Note: ' + n.text)),
+      'Map: Natural Earth 1:50m. Boundaries are illustrative and do not imply any position on disputed territory.',
+    ];
+    parts.push(`<line x1="${EXP_PAD}" x2="${EXP_W - EXP_PAD}" y1="${y}" y2="${y}" stroke="#e7e7e7"/>`); y += 4;
+    for (const f of foot) for (const line of wrapText(f, mapW, 11)) { y += 15; parts.push(T(EXP_PAD, y, line, 11, { fill: ink2 })); }
+    y += EXP_PAD;
+
+    return { width: EXP_W, height: Math.round(y), text:
+      `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${EXP_W}" height="${Math.round(y)}" viewBox="0 0 ${EXP_W} ${Math.round(y)}" font-family="${EXP_FONT}">` +
+      `<title>${esc(v.name)}</title><rect width="100%" height="100%" fill="#ffffff"/>${parts.join('')}</svg>` };
+  });
+}
+async function svgToPng(svg) {
+  const img = new Image(), url = URL.createObjectURL(new Blob([svg.text], { type: 'image/svg+xml' }));
+  try {
+    await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('The browser could not draw the map image.')); img.src = url; });
+    const canvas = document.createElement('canvas');
+    canvas.width = svg.width * EXP_PNG_SCALE; canvas.height = svg.height * EXP_PNG_SCALE;
+    const ctx = canvas.getContext('2d'); ctx.scale(EXP_PNG_SCALE, EXP_PNG_SCALE); ctx.drawImage(img, 0, 0, svg.width, svg.height);
+    return await new Promise((res, rej) => canvas.toBlob(b => b ? res(b) : rej(new Error('PNG could not be created.')), 'image/png'));
+  } finally { URL.revokeObjectURL(url); }
+}
+async function runExport(btn, kind) {
+  if (!state.view) return;
+  const label = btn.textContent; btn.disabled = true; btn.textContent = 'Preparing…';
+  try {
+    const now = new Date(), base = exportBase(now), svg = buildExportSVG(now);
+    const svgBlob = new Blob([svg.text], { type: 'image/svg+xml' });
+    if (kind === 'svg') saveBlob(svgBlob, base + '.svg');
+    if (kind === 'png') saveBlob(await svgToPng(svg), base + '.png');
+    if (kind === 'zip') {
+      if (!window.JSZip) throw new Error('The zip library did not load (check the internet connection). SVG and PNG still work on their own.');
+      const zip = new JSZip();
+      zip.file(base + '.svg', svgBlob); zip.file(base + '.png', await svgToPng(svg)); zip.file(base + '.csv', buildCSV(now));
+      saveBlob(await zip.generateAsync({ type: 'blob' }), base + '.zip');
+    }
+  } catch (err) { alert('Export failed: ' + err.message); console.error(err); }
+  finally { btn.textContent = label; btn.disabled = false; }
+}
+$('svgBtn').onclick = e => runExport(e.currentTarget, 'svg');
+$('pngBtn').onclick = e => runExport(e.currentTarget, 'png');
+$('zipBtn').onclick = e => runExport(e.currentTarget, 'zip');
+
+function showError(err) {
+  $('status').textContent = 'error'; stopLoading();
+  $('warnings').innerHTML = `<div class="warn">Could not load data: ${esc(err.message)}. Check your internet connection; the World Bank API or map server may also be temporarily down.</div>`;
+  console.error(err);
+}
+
+// ---------- Start ----------
+makePicker($('search'), $('results'), id => loadSingle(id).catch(showError));
+makePicker($('searchA'), $('resultsA'), id => setSlot('a', id));
+makePicker($('searchB'), $('resultsB'), id => setSlot('b', id));
+updateFormula(); resetAdv();
+
+(async () => {
+  try {
+    await Promise.all([loadCountries(), loadIndicators(), loadWorld()]);
+    buildBrowse(); renderSlots(); validateAdv(); fillShowSel();
+    // Address format: #<view>@<display settings>. "@" never appears in a view part (codes, or the URI-encoded advanced JSON).
+    const raw = location.hash.slice(1), at = raw.indexOf('@');
+    const h = decodeURIComponent(at < 0 ? raw : raw.slice(0, at));
+    const settings = new URLSearchParams(at < 0 ? '' : raw.slice(at + 1));
+    if (h.startsWith('adv:')) {
+      const s = JSON.parse(h.slice(4));
+      adv.slots = s.s.map(([id, z]) => ({ id, zero: !!z }));
+      $('advFormula').value = s.f || ''; $('advFilter').value = s.flt || ''; $('advName').value = s.n || ''; $('advUnit').value = s.u || '';
+      $('advLo').value = s.lo || ''; $('advHi').value = s.hi || '';
+      setSeg('pal', s.pal === 'div' ? 'div' : 'seq'); state.center = +s.c || 0; $('center').value = state.center; state.centerSet = s.pal === 'div';
+      state.limit = s.lim > 0 ? +s.lim : null; $('limit').value = state.limit ?? '';
+      setTab('adv'); renderSlots(); applySettings(settings);
+      if (validateAdv()) { await loadAdvanced(readAdv()); adv.ran = true; adv.dirty = false; validateAdv(); } else await loadSingle(DEFAULT_IND);
+    } else if (h.startsWith('combo:')) {
+      const [a, op, b, k] = h.slice(6).split('~');
+      setTab('combo'); setSlot('a', a); setSlot('b', b); $('op').value = OPS[op] ? op : 'div'; $('mult').value = k || '1'; updateFormula();
+      applySettings(settings);
+      await loadCombo(a, b, OPS[op] ? op : 'div', +k || 1); state.comboLive = true; updateFormula();
+    } else { applySettings(settings); await loadSingle(h || DEFAULT_IND); }
+    if (state.pendingZoom) { const [k, x, y] = state.pendingZoom; state.pendingZoom = null; svg.call(zoom.transform, d3.zoomIdentity.translate(x, y).scale(k)); }
+    else if (state.show) zoomToSelection();
+  } catch (err) { showError(err); }
+})();
+</script>
+</body>
+</html>
