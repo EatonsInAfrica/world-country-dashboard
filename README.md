@@ -4,7 +4,7 @@ A single-page world map that shows any World Bank World Development Indicators (
 
 Open `world-dashboard.html` in a browser. It needs an internet connection; no install or server is required.
 
-**New users: start with [USER-GUIDE.md](USER-GUIDE.md)**, which covers a first map in 5 minutes, everyday tasks, reading the data carefully, worked examples, and what's new.
+**New users: start with [USER-GUIDE.md](USER-GUIDE.md)** (also on the live site as `user-guide.html`, linked from the dashboard), which covers a first map in 5 minutes, everyday tasks, reading the data carefully, worked examples, and what's new.
 
 ## Data
 
@@ -35,6 +35,10 @@ Boundaries are illustrative and do not imply any position on disputed territory.
 - i18n-iso-countries@7.11.3 (to convert map country codes to World Bank codes)
 
 ## Changelog
+
+### v0.5.2 (2026-12-01)
+- "User guide" link in the header opens `user-guide.html` in a new tab. The page is generated from USER-GUIDE.md by `tools/md2html.py`, which stops on any link to a missing heading
+- Guide: "Opening it" covers the web address as well as the file
 
 ### v0.5.1 (2026-11-30)
 - Export file names add the year after shortening the statistic's name, so a long name no longer cuts off "as-of-2015"

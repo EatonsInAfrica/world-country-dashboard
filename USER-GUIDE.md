@@ -1,6 +1,6 @@
 # World Country Dashboard: User Guide
 
-*Matches dashboard version 0.5.1 (2026-11-30). See [What's new](#whats-new) at the end, and the [Glossary](#glossary) for unfamiliar terms.*
+*Matches dashboard version 0.5.2 (2026-12-01). See [What's new](#whats-new) at the end, and the [Glossary](#glossary) for unfamiliar terms.*
 
 Questions to keep in mind while using the dashboard:
 
@@ -25,7 +25,9 @@ The dashboard is a world map of any of about 1,500 statistics from the World Ban
 
 ### Opening it
 
-Double-click `world-dashboard.html` in the project folder. It opens in your web browser. It needs an internet connection, but there is nothing to install.
+Open the dashboard's web address in your browser, or double-click the `world-dashboard.html` file if you have a copy. It needs an internet connection, but there is nothing to install.
+
+**User guide** at the top right of the dashboard opens this guide in a new tab, so you can keep the map open beside it.
 
 It opens on *Population, total*. This first map already shows two notes and "≤ / ≥" in the legend, because population is very uneven: a few huge countries and many small ones. Part 3 explains these. For now, carry on.
 
@@ -350,6 +352,10 @@ These were built while developing the dashboard. Each one includes what to watch
 ## What's new
 
 The newest version is first.
+
+**0.5.2 (2026-12-01)**
+- **User guide** link at the top right of the dashboard opens this guide as a web page, in a new tab.
+- Guide: [Opening it](#opening-it) covers the web address as well as the file.
 
 **0.5.1 (2026-11-30)**
 - File names always include the year, even for statistics with long names.

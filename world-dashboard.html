@@ -50,6 +50,7 @@
   header.appbar .actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
   .hbtn { font: inherit; font-size: 13px; color: var(--header-ink); background: transparent; border: 1px solid color-mix(in srgb, var(--header-ink) 45%, transparent);
           border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  a.hbtn { text-decoration: none; display: inline-flex; align-items: center; }
   .hbtn:hover { background: color-mix(in srgb, var(--header-ink) 12%, transparent); }
   .hbtn[aria-pressed="true"] { background: var(--header-ink); color: var(--header); }
   main { max-width: 1280px; margin: 0 auto; padding: 16px; }
@@ -193,6 +194,7 @@
       <div class="tag">World Bank · World Development Indicators · live · <span id="status">loading…</span></div>
     </div>
     <div class="actions">
+      <a class="hbtn" id="guideLink" href="user-guide.html" target="_blank" rel="noopener" title="How to use the dashboard (opens in a new tab)">User guide</a>
       <button class="hbtn" id="browseBtn" aria-pressed="false" aria-controls="browse">Browse datasets</button>
       <button class="hbtn" id="resetBtn" title="Back to the default map and settings">Reset</button>
     </div>
