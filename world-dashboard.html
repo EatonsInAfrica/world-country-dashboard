@@ -12,6 +12,8 @@
     Combine / Advanced: last 20 years of each series; per country, the latest year where every statistic
     the country reports has a value ("Missing = 0" statistics with no value at all for a country count as 0).
   Year = a chosen year Y ("as of"): the full history is downloaded and the same rules apply, limited to Y-19..Y.
+  Compare two years (One statistic only): for each country, the value for each chosen year, or the nearest year within
+    ±N (N = 0–5, default 2; on a tie, the year closer to the middle of the period). Change per year, absolute and % change.
   Map: Natural Earth 1:50m via world-atlas@2.0.2; ISO numeric -> ISO3 via i18n-iso-countries@7.11.3.
   Nothing is stored in this file except code; the indicator list is cached in the browser for 24h.
 -->
@@ -105,7 +107,7 @@
   .help summary { font-weight: 600; font-size: 13px; }
   .help code { background: var(--page); padding: 1px 4px; border-radius: 3px; }
   .help ul { margin: 6px 0; padding-left: 20px; }
-  .divopt[hidden] { display: none; }
+  .divopt[hidden], .cmpopt[hidden] { display: none; }
   #current { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-top: 12px; padding: 10px 12px;
              border-left: 4px solid var(--accent); background: var(--page); border-radius: 4px; }
   #current .lbl { text-transform: uppercase; letter-spacing: .04em; }
@@ -293,12 +295,22 @@
     </div>
 
     <div class="controls">
-      <div class="field"><label for="yearSel">Year</label>
+      <div class="field"><label for="yearSel" id="yearLbl">Year</label>
         <span class="yearbox">
           <button class="btn ghost" id="yearPrev" type="button" title="One year earlier" aria-label="One year earlier" disabled>◀</button>
           <select id="yearSel" title="Latest: each country's newest value. A year: each country's newest value from that year or up to 19 years before it (&quot;as of&quot;). Reported = countries with a value for that exact year; shown = countries on the map, including older values."><option value="">Latest</option></select>
           <button class="btn ghost" id="yearNext" type="button" title="One year later" aria-label="One year later" disabled>▶</button>
         </span>
+      </div>
+      <div class="field"><span class="lbl">Compare two years</span>
+        <div class="seg" id="cmp" style="align-self:flex-start"><button data-v="off" aria-pressed="true">Off</button><button data-v="on" aria-pressed="false">On</button></div>
+      </div>
+      <div class="field cmpopt" hidden><label for="fromSel">From year</label>
+        <select id="fromSel" style="width:auto; max-width:240px" title="The earlier year. Reported = countries with a value for that exact year."></select></div>
+      <div class="field cmpopt" hidden><label for="tol" title="If a country has no value for a chosen year, use its nearest value up to this many years away. 0 = exact years only.">Nearest within ± years</label>
+        <input type="number" id="tol" value="2" min="0" max="5" step="1" style="width:80px"></div>
+      <div class="field cmpopt" hidden><span class="lbl">Measure</span>
+        <div class="seg" id="measure"><button data-v="rate" aria-pressed="true" title="Change divided by the years between the two values actually used">Change per year</button><button data-v="abs" aria-pressed="false" title="Later value minus earlier value">Absolute change</button><button data-v="pct" aria-pressed="false" title="(Later − earlier) ÷ earlier × 100. Not possible when the earlier value is 0 or negative.">% change</button></div>
       </div>
       <div class="field"><span class="lbl">Color by</span>
         <div class="seg" id="mode"><button data-v="value" aria-pressed="true">Value</button><button data-v="year" aria-pressed="false">Data year</button></div>
@@ -370,7 +382,7 @@
     </details>
   </section>
 
-  <p class="sub">Source: World Bank, World Development Indicators, via <a href="https://datahelpdesk.worldbank.org/knowledgebase/articles/889392" target="_blank" rel="noopener">api.worldbank.org/v2</a>. Combined and advanced statistics are calculated in this page and are not World Bank figures. Map: Natural Earth 1:50m. Boundaries are illustrative and do not imply any position on disputed territory. Somaliland is shaded with Somalia and Jersey/Guernsey as the Channel Islands, following World Bank reporting units.</p>
+  <p class="sub">Source: World Bank, World Development Indicators, via <a href="https://datahelpdesk.worldbank.org/knowledgebase/articles/889392" target="_blank" rel="noopener">api.worldbank.org/v2</a>. Combined and advanced statistics, and changes between two years, are calculated in this page and are not World Bank figures. Map: Natural Earth 1:50m. Boundaries are illustrative and do not imply any position on disputed territory. Somaliland is shaded with Somalia and Jersey/Guernsey as the Channel Islands, following World Bank reporting units.</p>
 </main>
 <div id="tooltip"></div>
 
@@ -414,6 +426,17 @@ const ADV_PRESETS = [
 // Age marking: years behind the latest year any country reports for this statistic.
 const AGE_LEVELS = [ { id: null, label: 'Latest or 1 yr behind' }, { id: 'hatch-sparse', label: '2–4 yrs behind' }, { id: 'hatch-dense', label: '5+ yrs behind' } ];
 const ageHatch = lag => lag <= 1 ? null : lag <= 4 ? 'hatch-sparse' : 'hatch-dense';
+// Comparing two years: stripes mark countries whose values come from a nearby year instead of the chosen one.
+// r.lag then holds the larger of the two shifts (0 = exact years at both ends).
+const CMP_LEVELS = [ { id: null, label: 'Exact years' }, { id: 'hatch-sparse', label: '1–2 yrs off' }, { id: 'hatch-dense', label: '3–5 yrs off' } ];
+const cmpHatch = lag => lag === 0 ? null : lag <= 2 ? 'hatch-sparse' : 'hatch-dense';
+const ageLevels = () => state.view?.cmp ? CMP_LEVELS : AGE_LEVELS;
+const hatchOf = r => state.view?.cmp ? cmpHatch(r.lag) : ageHatch(r.lag);
+function ageTitle() {
+  const c = state.view?.cmp;
+  if (c) return `Year used (chosen ${c.from} and ${c.to}${c.tol ? `, nearest within ±${c.tol}` : ''})`;
+  return state.year == null ? `Data age (latest year = ${state.maxYear})` : `Data age (years before ${state.year})`;
+}
 
 // Sequential blue ramp (dataviz reference palette, steps 100 -> 700).
 const RAMP = ['#cce3fd','#9dc8f7','#6aabf1','#338ced','#2370cd','#1757ac','#0e3d7e'];
@@ -442,7 +465,11 @@ const OUT_MIN_GROUP = 8;   // regions with fewer countries than this are not ass
 const MAD_SCALE = 1.4826;  // makes MAD comparable to a standard deviation for normally distributed data
 const state = { indicators: [], byId: new Map(), countries: {}, features: [], view: null, rows: [], byIso: new Map(),
                 ...DEFAULTS, center: 0, limit: null, outK: 3, out: null, show: '', sortK: 'value', sortDir: -1, combo: { a: null, b: null }, tab: 'single',
-                year: null /* null = Latest; a number = "as of" that year */, years: null /* year list for the current view */ };
+                year: null /* null = Latest; a number = "as of" that year */, years: null /* year list for the current view */,
+                // Compare two years: "year" is then the later year (To) and cmp.from the earlier one. One statistic only.
+                cmp: { on: false, from: null, tol: 2, measure: 'rate', saved: null } };
+const CMP_TOL = 2, CMP_TOL_MAX = 5;
+const MEASURES = { rate: 'Change per year', abs: 'Absolute change', pct: '% change' };
 const $ = id => document.getElementById(id);
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const isDark = () => css('--surface').toLowerCase() !== '#ffffff';
@@ -568,7 +595,16 @@ function showTip(e, f) {
   const name = f.iso3 && state.countries[f.iso3] ? state.countries[f.iso3].name : f.properties.name;
   let html = `<b>${esc(name)}</b>`;
   if (f.properties.name !== name) html += ` <span class="t-sub">(${esc(f.properties.name)})</span>`;
-  if (r && v) {
+  if (r && v?.cmp) {
+    const c = v.cmp;
+    html += `<div class="t-val">${fmtSigned(r.value)}${c.measure === 'pct' ? '%' : ''} <span class="t-sub">${c.measure === 'pct' ? 'change' : esc(MEASURES[c.measure].toLowerCase())}</span></div>` +
+            `<div>${r.y1}: ${fmt(r.v1)} → ${r.y2}: ${fmt(r.v2)} <span class="t-sub">${esc(v.unitBase || '')}</span></div>` +
+            `<div class="t-sub">${r.span} yrs apart · ${fmtSigned(r.rate)} per yr · ${fmtSigned(r.abs)} in all · ${r.pct == null ? '% change n/a' : fmtSigned(r.pct) + '%'}</div>` +
+            (r.lag ? `<div class="t-sub">Nearby year used (chosen: ${c.from} and ${c.to})</div>` : '');
+    const o = state.out?.flags.get(f.iso3);
+    if (o) html += `<div style="margin-top:4px"><span class="${o.z > 0 ? 'dir-hi' : 'dir-lo'}">Outlier: ${o.z > 0 ? 'high' : 'low'}</span> ` +
+                   `<span class="t-sub">(${Math.abs(o.z).toFixed(1)} robust z ${o.z > 0 ? 'above' : 'below'} the ${esc(o.groupLabel)} median change of ${fmt(o.median)})</span></div>`;
+  } else if (r && v) {
     html += `<div class="t-val">${fmt(r.value)} <span class="t-sub">${esc(v.unit || '')}</span></div>` +
             `<div>Year: ${r.year} ${r.lag ? `<span class="t-sub">(${r.lag} yr${r.lag > 1 ? 's' : ''} behind ${state.maxYear})</span>` : `<span class="t-sub">(${state.year == null ? 'latest' : 'as of ' + state.year})</span>`}</div>`;
     if (v.letters) html += `<div class="t-sub" style="margin-top:4px">` +
@@ -577,7 +613,7 @@ function showTip(e, f) {
     const o = state.out?.flags.get(f.iso3);
     if (o) html += `<div style="margin-top:4px"><span class="${o.z > 0 ? 'dir-hi' : 'dir-lo'}">Outlier: ${o.z > 0 ? 'high' : 'low'}</span> ` +
                    `<span class="t-sub">(${Math.abs(o.z).toFixed(1)} robust z ${o.z > 0 ? 'above' : 'below'} the ${esc(o.groupLabel)} median of ${fmt(o.median)})</span></div>`;
-  } else if (f.iso3 && state.excluded?.has(f.iso3)) html += `<div class="t-sub">Hidden by filter: ${esc(state.excluded.get(f.iso3))}</div>`;
+  } else if (f.iso3 && state.excluded?.has(f.iso3)) html += `<div class="t-sub">${v?.cmp ? 'Not shown' : 'Hidden by filter'}: ${esc(state.excluded.get(f.iso3))}</div>`;
   else html += `<div class="t-sub">No data</div>`;
   if (f.note) html += `<div class="t-sub" style="margin-top:4px">${esc(f.note)}</div>`;
   if (state.show) html += `<div class="t-sub" style="margin-top:4px">${esc(regionOf(f.iso3))}${state.show && !inSel(f.iso3) ? ' · outside the selection' : ''}</div>`;
@@ -644,6 +680,12 @@ async function runView(spec) {
   // A new view: point the year control at it now, so the list never shows the previous statistic's years while loading,
   // and a year chosen during the load reloads this view, not the previous one.
   if (state.spec !== spec) { state.spec = spec; state.yearsSpec = null; state.years = null; state.yearsErr = false; renderYearSel(); }
+  const pre = [];
+  if (state.cmp.on && !spec.single) { // Combine / Advanced: comparing two years is not offered there
+    leaveCompare(); renderYearSel();
+    pre.push({ cls: 'info', text: 'Compare two years works with One statistic only, so it was turned off. The Year stays at the later year.' });
+  }
+  if (state.cmp.on) return runCompare(spec, seq);
   const v00 = spec.view(yearWindow(y0));
   startLoading(v00.name + (y0 == null ? '' : ` (as of ${y0})`), v00.code);
   let series;
@@ -651,7 +693,6 @@ async function runView(spec) {
   finally { if (seq === loadSeq) stopLoading(); }
   if (seq !== loadSeq) return;
   let y = y0, w = yearWindow(y), out = spec.build(series, w);
-  const pre = [];
   if (w && !out.rows.length) {
     // The chosen year has no data for this view (e.g. a 1960 year carried over to a statistic that starts in 1986).
     // Move to the nearest year that has data, and say so, rather than showing an empty map.
@@ -675,7 +716,7 @@ function nearestYearWithData(spec, series, y) {
 
 function singleSpec(id) {
   const ind = indInfo(id);
-  return { ids: [id], latest: fetchLatest,
+  return { ids: [id], latest: fetchLatest, single: true,
     build([s], w) {
       const rows = [];
       for (const [iso, m0] of s.m) {
@@ -692,6 +733,155 @@ function singleSpec(id) {
                   hash: id }) };
 }
 const loadSingle = id => runView(singleSpec(id));
+
+// ---------- Compare two years (One statistic only) ----------
+// A country's year nearest to y within ±tol, or null. On a tie, prefer the year toward the middle of the period
+// (dir = +1 for the earlier end, -1 for the later end), so a country's span is never stretched by the matching.
+function nearYear(m, y, tol, dir) {
+  if (m.has(y)) return y;
+  for (let d = 1; d <= tol; d++) { if (m.has(y + dir * d)) return y + dir * d; if (m.has(y - dir * d)) return y - dir * d; }
+  return null;
+}
+function buildCompare(s, from, to, tol, measure) {
+  const rows = [], excluded = new Map(), pctOut = [];
+  let noFrom = 0, noTo = 0, noBoth = 0, overlap = 0;
+  const near = y => tol ? `within ${tol} year${tol > 1 ? 's' : ''} of ${y}` : `for ${y}`;
+  for (const [iso, c] of Object.entries(state.countries)) {
+    const m = s.m.get(iso);
+    if (!m) continue; // no value in any year: shown as "no data"
+    const y1 = nearYear(m, from, tol, +1), y2 = nearYear(m, to, tol, -1);
+    if (y1 == null || y2 == null) {
+      if (y1 == null && y2 == null) { noBoth++; excluded.set(iso, `no value ${near(from)} or ${near(to)}`); }
+      else if (y1 == null) { noFrom++; excluded.set(iso, `no value ${near(from)}`); }
+      else { noTo++; excluded.set(iso, `no value ${near(to)}`); }
+      continue;
+    }
+    if (y1 >= y2) { overlap++; excluded.set(iso, `the nearest values for both years are from ${y1}${y2 !== y1 ? ` and ${y2}` : ''}`); continue; }
+    const v1 = m.get(y1), v2 = m.get(y2), span = y2 - y1, abs = v2 - v1;
+    const r = { iso3: iso, name: c.name, region: c.region, v1, y1, v2, y2, span, abs, rate: abs / span,
+                pct: v1 > 0 ? 100 * abs / v1 : null, year: y2, lag: Math.max(Math.abs(y1 - from), Math.abs(y2 - to)) };
+    r.value = r[measure];
+    if (r.value == null || !isFinite(r.value)) { pctOut.push(c.name); excluded.set(iso, `its ${y1} value is ${fmt(v1)}, so % change cannot be calculated`); continue; }
+    rows.push(r);
+  }
+  const notes = [];
+  const gaps = [noFrom && `${noFrom} have no value ${near(from)}`, noTo && `${noTo} have no value ${near(to)}`,
+                noBoth && `${noBoth} have neither`].filter(Boolean);
+  if (gaps.length) notes.push({ cls: 'warn', text: `${noFrom + noTo + noBoth} countries with data for this statistic are left out: ${gaps.join('; ')}. Hover over a gray country to see why.` +
+    (tol < CMP_TOL_MAX ? ' A larger ± includes more countries, but with less exact years.' : '') });
+  if (overlap) notes.push({ cls: 'warn', text: `${overlap} countries are left out because the nearest values for both years fall in the same year or cross over. Choose years further apart, or a smaller ±.` });
+  if (pctOut.length) notes.push({ cls: 'warn', text: `${pctOut.length} countries are left out because their earlier value is 0 or negative, so % change cannot be calculated: ` +
+    pctOut.slice(0, 6).join(', ') + (pctOut.length > 6 ? `, +${pctOut.length - 6} more` : '') + '. Absolute change and Change per year include them.' });
+  const moved = rows.filter(r => r.lag > 0).length;
+  if (moved) notes.push({ cls: 'info', text: `${moved} countries use a nearby year at one or both ends (striped). The hover box and table show the years used.` });
+  if (rows.length) {
+    const spans = rows.map(r => r.span), a = Math.min(...spans), b = Math.max(...spans);
+    if (a !== b) notes.push(measure === 'rate'
+      ? { cls: 'info', text: `Years apart range from ${a} to ${b}. Change per year divides each country's change by its own gap, so countries stay comparable.` }
+      : { cls: 'warn', text: `Years apart range from ${a} to ${b}. ${MEASURES[measure]} is not adjusted for this, so countries with a longer gap can show bigger changes. Change per year allows for it.` });
+  }
+  notes.push({ cls: 'info', text: "A change can come from a new census, survey or estimation method rather than a real change, and past figures are the World Bank's current, revised versions. Check the largest changes before drawing conclusions." });
+  return { rows, notes, excluded };
+}
+function compareView(ind, from, to, tol, measure, lastupdated) {
+  const M = MEASURES[measure];
+  const rule = `Per country, the value for ${from} and for ${to}` +
+    (tol ? `; if a year has no value, the nearest year within ±${tol} (on a tie, the year closer to the middle of the period)` : ' (exact years only)');
+  return { cmp: { from, to, tol, measure }, name: `${ind.name}: ${M.toLowerCase()}, ${from}–${to}`, slugName: `${ind.name} ${M}`,
+    code: ind.id, unitBase: ind.unit,
+    unit: measure === 'pct' ? '% change' : measure === 'rate' ? `${ind.unit || 'change'} per year` : (ind.unit ? `change in ${ind.unit}` : 'change'),
+    topics: [...ind.topics, 'Change between two years, calculated in this page'], yearRule: rule, lastupdated, hash: ind.id,
+    lo: 'Fell', hi: 'Rose',
+    about: `${M} between ${from} and ${to}, calculated in this page. It is not a World Bank figure.\n\n` +
+      `Year rule: ${rule}.\nChange per year = (later value − earlier value) ÷ the years between the two values actually used. ` +
+      `Absolute change = later − earlier. % change = (later − earlier) ÷ earlier × 100, only when the earlier value is above 0.\n` +
+      `Values for past years are the World Bank's current figures for those years, which may differ from figures published at the time. ` +
+      `A change can also come from a new census, survey or method.\n\n` +
+      (ind.note || 'No description provided by the source.') + (ind.org ? `\n\nSource organization: ${ind.org}` : '') };
+}
+async function runCompare(spec, seq) {
+  const ind = indInfo(spec.ids[0]), c = state.cmp, to = state.year, from = c.from;
+  startLoading(`${ind.name} (${from} → ${to})`, ind.id);
+  let s;
+  try { s = await fetchHistory(ind.id); }
+  finally { if (seq === loadSeq) stopLoading(); }
+  if (seq !== loadSeq) return;
+  const out = buildCompare(s, from, to, c.tol, c.measure);
+  if (!out.rows.length) out.notes.unshift({ cls: 'warn', text: `No country has values near both ${from} and ${to}. Choose other years, or a larger ±.` });
+  // A percentage statistic: % change is relative (40% → 60% is +50%), which is easy to misread as percentage points.
+  if (/%/.test(ind.name)) out.notes.push(c.measure === 'pct'
+    ? { cls: 'warn', text: 'This statistic is already a percentage, so % change is relative: 40% → 60% shows as +50%. For the change in percentage points (+20), use Absolute change or Change per year.' }
+    : { cls: 'info', text: 'This statistic is a percentage, so the change is in percentage points.' });
+  finishView(compareView(ind, from, to, c.tol, c.measure, s.meta.lastupdated), out.rows, out.notes, out.excluded);
+  refreshYears(spec, seq);
+}
+// Default years when comparing is switched on: the later year is the newest year that at least 80% as many
+// countries report as the best-reported year (so a new year with a handful of early reporters is skipped);
+// the earlier year is the listed year nearest to 20 years before it.
+const exactCount = o => o.rows.filter(([, yr]) => yr === o.y).length;
+function defaultTo() {
+  const list = state.years || [], peak = Math.max(0, ...list.map(exactCount));
+  return (list.find(o => exactCount(o) >= 0.8 * peak) || list[0])?.y ?? null;
+}
+function defaultFrom(to) {
+  const ys = (state.years || []).map(o => o.y).filter(y => y < to), goal = to - 20;
+  return ys.length ? ys.reduce((b, y) => Math.abs(y - goal) < Math.abs(b - goal) ? y : b) : null;
+}
+const canCompare = () => !!state.spec?.single && (state.years?.length || 0) >= 2;
+function leaveCompare() {
+  const c = state.cmp, s = c.saved;
+  c.on = false; c.saved = null;
+  // Put the colors back as they were before comparing (from a link, there is no "before": back to the defaults).
+  setSeg('pal', s?.pal || 'seq'); state.center = s?.center ?? 0; state.centerSet = s?.centerSet ?? false;
+  state.limit = s?.limit ?? null; $('center').value = state.center; $('limit').value = state.limit ?? '';
+  if (s?.mode) setSeg('mode', s.mode);
+  if (/^(v1|y1|v2|y2|span|rate|abs|pct)$/.test(state.sortK)) { state.sortK = 'value'; state.sortDir = -1; }
+}
+function setCompare(on) {
+  const c = state.cmp;
+  if (on === c.on) return;
+  if (on) {
+    if (!canCompare()) return;
+    const to = state.year != null && state.years.some(o => o.y === state.year && defaultFrom(o.y) != null) ? state.year : defaultTo();
+    const from = c.from != null && c.from < to ? c.from : defaultFrom(to);
+    if (to == null || from == null) return;
+    c.saved = { pal: state.pal, center: state.center, centerSet: state.centerSet, limit: state.limit, mode: state.mode };
+    c.on = true; state.year = to; c.from = from;
+    // Changes read best as two-sided colors around 0 (blue = fell, red = rose). Data year coloring does not apply.
+    setSeg('mode', 'value'); setSeg('pal', 'div'); state.center = 0; state.centerSet = true; state.limit = null;
+    $('center').value = 0; $('limit').value = '';
+  } else leaveCompare();
+  renderYearSel();
+  if (state.spec) runView(state.spec).catch(showError);
+}
+function setFrom(v) {
+  const y = parseInt(v, 10);
+  if (!(y < state.year) || y === state.cmp.from) return;
+  state.cmp.from = y; renderYearSel();
+  if (state.spec) runView(state.spec).catch(showError);
+}
+// Compare controls: shown while comparing; the From list offers years before the To year, with counts like the Year list.
+function syncCmpUI() {
+  const c = state.cmp, ok = canCompare();
+  $('cmp').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.v === 'on') === c.on));
+  const onBtn = $('cmp').querySelector('[data-v="on"]');
+  const why = c.on ? '' : !state.spec?.single ? 'Compare two years works with One statistic only'
+                          : !state.years ? 'Waiting for the year list to load' : !ok ? 'This statistic has fewer than two years with data' : '';
+  onBtn.setAttribute('aria-disabled', why ? 'true' : 'false'); onBtn.title = why || 'Map the change between two years';
+  document.querySelectorAll('.cmpopt').forEach(el => el.hidden = !c.on);
+  $('yearLbl').textContent = c.on ? 'To year' : 'Year';
+  $('measure').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === c.measure));
+  $('tol').value = c.tol;
+  const yearBtn = $('mode').querySelector('[data-v="year"]');
+  yearBtn.setAttribute('aria-disabled', c.on ? 'true' : 'false');
+  yearBtn.title = c.on ? 'Not used while comparing two years (stripes show where a nearby year was used)' : '';
+  if (!c.on) return;
+  const sel = $('fromSel'), list = (state.years || []).filter(o => o.y < state.year);
+  const opts = list.map(o => [o.y, `${o.y} · ${o.rows.filter(([iso, yr]) => yr === o.y && inSel(iso)).length} reported`]);
+  if (c.from != null && !list.some(o => o.y === c.from)) opts.push([c.from, state.years ? `${c.from} (no data)` : String(c.from)]);
+  sel.innerHTML = opts.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('');
+  sel.value = String(c.from);
+}
 
 function comboLabel(a, b, op, k) {
   const A = indInfo(a), B = indInfo(b);
@@ -901,8 +1091,11 @@ async function refreshYears(spec, seq) {
   state.years = list; state.yearsErr = false; renderYearSel();
 }
 function renderYearSel() {
-  const sel = $('yearSel'), list = state.years, y = state.year;
-  const opts = [['', 'Latest']];
+  const sel = $('yearSel'), y = state.year, cmp = state.cmp.on;
+  // Comparing: the later year must be a real year with at least one earlier year before it, so no Latest and no earliest year.
+  let list = state.years;
+  if (cmp && list?.length) { const minY = Math.min(...list.map(o => o.y)); list = list.filter(o => o.y > minY); }
+  const opts = cmp ? [] : [['', 'Latest']];
   if (!list) opts.push(['#', state.yearsErr ? 'Years could not be loaded' : 'Loading years…']);
   else {
     if (y != null && !list.some(o => o.y === y)) opts.push([String(y), `${y} (no data)`]);
@@ -918,18 +1111,25 @@ function renderYearSel() {
   const vals = [...sel.options].filter(o => !o.disabled).map(o => o.value), i = vals.indexOf(sel.value);
   $('yearPrev').disabled = !list || i >= vals.length - 1; // list runs newest first, so "earlier" is further down
   $('yearNext').disabled = i <= 0;
+  syncCmpUI();
 }
 function setYear(v) {
   const y = v === '' || v == null ? null : parseInt(v, 10);
   if (y === state.year) return;
+  if (state.cmp.on) {
+    if (y == null) return;
+    // A To year at or before the From year: move From to the listed year nearest to 20 years earlier.
+    if (state.cmp.from >= y) { const f = defaultFrom(y); if (f == null) return; state.cmp.from = f; }
+  }
   state.year = y; renderYearSel();
   if (state.spec) runView(state.spec).catch(showError);
 }
 
 function finishView(view, rows, notes, excluded = new Map()) {
   // Ages are measured from the chosen year, or (Latest) from the newest year any country reports.
-  const maxYear = state.year ?? (rows.length ? Math.max(...rows.map(r => r.year)) : null);
-  rows.forEach(r => r.lag = maxYear - r.year);
+  // Comparing: lag already holds how far the years used are from the chosen years.
+  const maxYear = view.cmp ? view.cmp.to : state.year ?? (rows.length ? Math.max(...rows.map(r => r.year)) : null);
+  if (!view.cmp) rows.forEach(r => r.lag = maxYear - r.year);
   state.view = view; state.rows = rows; state.maxYear = maxYear; state.notes = notes; state.excluded = excluded;
   state.byIso = new Map(rows.map(r => [r.iso3, r]));
   if (!view.letters && /^[A-L]$/.test(state.sortK)) state.sortK = 'value';
@@ -938,8 +1138,10 @@ function finishView(view, rows, notes, excluded = new Map()) {
   $('about').textContent = view.about;
   $('status').textContent = `data updated ${view.lastupdated || 'unknown'} · fetched ${new Date().toLocaleTimeString()}`;
   const cur = $('current'); cur.classList.remove('flash'); void cur.offsetWidth; cur.classList.add('flash');
+  syncCmpUI();
   render();
 }
+const fmtSigned = v => (v > 0 ? '+' : '') + fmt(v);
 
 function fmt(v) {
   if (v === null || v === undefined || isNaN(v)) return '—';
@@ -987,7 +1189,8 @@ function buildScale(rows, notes) {
              interp: d3.interpolateRgbBasis(dark ? DIV_DARK : DIV_LIGHT),
              title: `${v.unit || 'Value'} · middle = ${fmt(c)}${state.limit > 0 ? `, range ±${fmt(L)}` : ''}`,
              ticks: [[lo, (clipLo && lo === c - L ? '≤ ' : '') + fmt(lo)], [c, fmt(c)], [hi, (clipHi && hi === c + L ? '≥ ' : '') + fmt(hi)]],
-             lo: v.lo || `Below ${fmt(c)}`, hi: v.hi || `Above ${fmt(c)}` };
+             // A change's "Fell / Rose" labels are only true around 0.
+             lo: (v.cmp && c !== 0 ? '' : v.lo) || `Below ${fmt(c)}`, hi: (v.cmp && c !== 0 ? '' : v.hi) || `Above ${fmt(c)}` };
   }
   if (state.scale === 'log') {
     const dropped = rows.filter(r => !(r.value > 0)).length;
@@ -1041,8 +1244,13 @@ function render() {
   const rows = state.rows.filter(r => inSel(r.iso3)), ids = Object.keys(state.countries).filter(inSel);
   state.visRows = rows; state.visIso = new Map(rows.map(r => [r.iso3, r]));
   const selName = state.show ? (regionOptions().find(([k]) => k === state.show)?.[1] || state.show) : '';
-  const atLatest = rows.filter(r => r.lag === 0).length, years = rows.map(r => r.year);
-  $('stats').innerHTML = (selName ? `<span>Showing: <b>${esc(selName)}</b></span>` : '') + (rows.length ? `
+  const atLatest = rows.filter(r => r.lag === 0).length, years = rows.map(r => r.year), cmp = state.view.cmp;
+  if (cmp) $('stats').innerHTML = (selName ? `<span>Showing: <b>${esc(selName)}</b></span>` : '') + (rows.length ? `
+    <span>Countries shown: <b>${rows.length}</b> of ${ids.length}</span>
+    <span>Comparing: <b>${cmp.from} → ${cmp.to}</b></span>
+    <span>Exact years at both ends: <b>${atLatest}</b> (${Math.round(100*atLatest/rows.length)}%)</span>
+    <span>Years apart: <b>${Math.min(...rows.map(r => r.span))}–${Math.max(...rows.map(r => r.span))}</b></span>` : '');
+  else $('stats').innerHTML = (selName ? `<span>Showing: <b>${esc(selName)}</b></span>` : '') + (rows.length ? `
     <span>Countries shown: <b>${rows.length}</b> of ${ids.length}</span>
     <span>${state.year == null ? 'Latest year' : 'As of'}: <b>${state.maxYear}</b></span>
     <span>${state.year == null ? 'At latest year' : `With ${state.year} data`}: <b>${atLatest}</b> (${Math.round(100*atLatest/rows.length)}%)</span>
@@ -1051,7 +1259,7 @@ function render() {
   if (selName) notes.push({ cls: 'info', text: `Showing ${selName} only (World Bank region). Colors, outliers and the table use these countries only; others are drawn pale.` });
   if (!rows.length) notes.push({ cls: 'warn', text: 'No country-level data for this selection. The statistic may be archived or reported only for regions, or the filter hides every country.' });
   else if (rows.length < ids.length * 0.5) notes.push({ cls: 'warn', text: `Sparse coverage: only ${rows.length} of ${ids.length} economies have a value. Gray countries have no data, not a value of zero.` });
-  if (rows.length && Math.min(...years) <= state.maxYear - 10) notes.push({ cls: 'warn', text: 'Some values are 10 or more years old. Compare across countries with caution.' });
+  if (!cmp && rows.length && Math.min(...years) <= state.maxYear - 10) notes.push({ cls: 'warn', text: 'Some values are 10 or more years old. Compare across countries with caution.' });
 
   const sc = buildScale(rows, notes);
   state.out = computeOutliers(rows, notes);
@@ -1070,7 +1278,7 @@ function render() {
                               const r = state.visIso.get(f.iso3); const z = r ? sc.zOf(r) : null; return z === null || z === undefined ? nodata : sc.interp(sc.t(z)); })
          .classed('nd-outline', f => (ndOutline || !!state.show) && !state.visIso.has(f.iso3))
          .classed('outside', f => !inSel(f.iso3));
-  hatchSel.attr('fill', f => { const r = state.visIso.get(f.iso3); const h = useHatch && r ? ageHatch(r.lag) : null; return h ? `url(#${h})` : 'none'; });
+  hatchSel.attr('fill', f => { const r = state.visIso.get(f.iso3); const h = useHatch && r ? hatchOf(r) : null; return h ? `url(#${h})` : 'none'; });
   flagSel.classed('on', f => !!state.out?.flags.has(f.iso3)).classed('hl', false);
   svg.attr('aria-label', `World map of ${state.view.name}`);
 
@@ -1106,7 +1314,7 @@ function computeOutliers(rows, notes) {
   const where = state.outScope === 'region' ? `the median of their ${setName}` : state.show ? 'the median of the countries shown' : 'the world median';
   notes.push({ cls: 'info', text: `${flags.size} countries flagged as outliers: more than ${state.outK} robust z from ${where}` +
     `${useLog ? ', measured on a log scale' : ' (raw values: some are zero or negative, so a log scale is not possible)'}. ` +
-    'Flags mark values worth checking, not findings.' + (state.view?.letters ? ' For calculated values, check A and B: extreme ratios often come from very small numbers.' : '') +
+    'Flags mark values worth checking, not findings.' + (state.view?.cmp ? ' They apply to the change, not to the values themselves. A sudden jump is often a new census or method.' : '') + (state.view?.letters ? ' For calculated values, check A and B: extreme ratios often come from very small numbers.' : '') +
     (flags.size ? '' : ` Try a lower threshold such as 2.5${state.outScope === 'world' ? ', or compare with each country’s region' : ''}.`),
     goto: flags.size ? ['outBox', 'See the list below the map ↓'] : null });
   if (skipped.length) notes.push({ cls: 'warn', text: `Regions with fewer than ${OUT_MIN_GROUP} countries with data are not assessed: ${skipped.join(', ')}.` });
@@ -1126,12 +1334,13 @@ function renderOutBox() {
     list.map(r => `<tr data-iso="${r.iso3}"><td>${esc(r.name)}${state.outScope === 'region' ? ` <span class="lbl">${esc(r.region)}</span>` : ''}</td>` +
       `<td class="${r.z > 0 ? 'dir-hi' : 'dir-lo'}">${r.z > 0 ? '▲ high' : '▼ low'}</td><td class="num">${r.z > 0 ? '+' : '−'}${Math.abs(r.z).toFixed(1)}</td>` +
       `<td class="num">${fmt(r.value)}</td><td class="num">${fmt(r.median)}</td>` +
-      letters.map(L => `<td class="num${r.filled?.includes(L) ? ' filled' : ''}">${fmt(r.vals[L])}</td>`).join('') + `<td class="num">${r.year}</td></tr>`).join('') +
+      letters.map(L => `<td class="num${r.filled?.includes(L) ? ' filled' : ''}">${fmt(r.vals[L])}</td>`).join('') + `<td class="num">${state.view?.cmp ? `${r.y1}–${r.y2}` : r.year}</td></tr>`).join('') +
     `</tbody></table></div>`;
 }
 $('outBox').addEventListener('mouseover', e => { const tr = e.target.closest('tr[data-iso]'); flagSel.classed('hl', f => !!tr && f.iso3 === tr.dataset.iso); });
 $('outBox').addEventListener('mouseleave', () => flagSel.classed('hl', false));
 
+const noDataLabel = () => !state.excluded?.size ? 'No data' : state.view?.cmp ? 'No data / no values near both years' : 'No data / hidden by filter';
 function renderLegend(sc, rows, useHatch, nodata, ndOutline) {
   const L = $('legend'); L.innerHTML = '';
   const bw = 300, bh = 10;
@@ -1152,20 +1361,20 @@ function renderLegend(sc, rows, useHatch, nodata, ndOutline) {
   const age = d3.select(L).append('div');
   const ndSwatch = parent => { const sp = parent.append('span'); const sv = sp.append('svg').attr('width', 36).attr('height', 18);
     sv.append('rect').attr('x', .5).attr('y', .5).attr('width', 35).attr('height', 17).attr('rx', 2).attr('fill', nodata).attr('stroke', ndOutline ? css('--axis') : 'none');
-    sp.append('span').text(state.excluded?.size ? 'No data / hidden by filter' : 'No data'); };
+    sp.append('span').text(noDataLabel()); };
   if (!useHatch) {
     age.append('div').text(state.mode === 'year' ? 'Color shows data year.' : 'Stripes off: all values drawn solid regardless of year.');
     ndSwatch(age.append('div').attr('class', 'age-legend')); return;
   }
-  age.append('div').text(state.year == null ? `Data age (latest year = ${state.maxYear})` : `Data age (years before ${state.year})`);
+  age.append('div').text(ageTitle());
   const row = age.append('div').attr('class', 'age-legend');
   const mid = sc.kind === 'div' ? sc.interp(0.85) : sc.interp(0.55);
-  AGE_LEVELS.forEach(l => {
+  ageLevels().forEach(l => {
     const sp = row.append('span');
     const sw = sp.append('svg').attr('width', 36).attr('height', 18);
     sw.append('rect').attr('width', 36).attr('height', 18).attr('rx', 2).attr('fill', mid);
     if (l.id) sw.append('rect').attr('width', 36).attr('height', 18).attr('rx', 2).attr('fill', `url(#${l.id})`);
-    const n = rows.filter(r => (ageHatch(r.lag) || null) === l.id).length;
+    const n = rows.filter(r => (hatchOf(r) || null) === l.id).length;
     sp.append('span').text(`${l.label} (${n})`);
   });
   ndSwatch(row);
@@ -1179,6 +1388,11 @@ function settingsParams() {
   if (state.outliers === 'on' && state.outK !== 3) p.set('k', state.outK);
   if (state.show) p.set('show', state.show);
   if (state.year != null) p.set('year', state.year);
+  if (state.view?.cmp) { // comparing: "year" is the later year, "cmp" the earlier one
+    p.set('cmp', state.cmp.from);
+    if (state.cmp.tol !== CMP_TOL) p.set('tol', state.cmp.tol);
+    if (state.cmp.measure !== 'rate') p.set('measure', state.cmp.measure);
+  }
   if (!(state.sortK === 'value' && state.sortDir === -1)) p.set('sort', `${state.sortK}.${state.sortDir > 0 ? 'asc' : 'desc'}`);
   const z = state.zoomT; if (z && (z.k !== 1 || z.x || z.y)) p.set('zoom', [z.k, z.x, z.y].map(n => +n.toFixed(2)).join(','));
   return p.toString();
@@ -1191,7 +1405,14 @@ function updateHash() {
 function applySettings(p) {
   for (const k of Object.keys(DEFAULTS)) { const v = p.get(k); if (v && $(k).querySelector(`[data-v="${CSS.escape(v)}"]`)) setSeg(k, v); }
   const show = p.get('show'); state.show = show && regionOptions().some(([k]) => k === show) ? show : ''; fillShowSel();
-  const yr = parseInt(p.get('year'), 10); if (yr >= 1960 && yr <= THIS_YEAR) { state.year = yr; renderYearSel(); }
+  const yr = parseInt(p.get('year'), 10); if (yr >= 1960 && yr <= THIS_YEAR) state.year = yr;
+  const cf = parseInt(p.get('cmp'), 10);
+  if (cf >= 1960 && state.year != null && cf < state.year) {
+    const c = state.cmp; c.on = true; c.from = cf; c.saved = null;
+    const t = parseInt(p.get('tol'), 10); c.tol = t >= 0 && t <= CMP_TOL_MAX ? t : CMP_TOL;
+    c.measure = MEASURES[p.get('measure')] ? p.get('measure') : 'rate';
+  }
+  renderYearSel();
   if (p.has('center')) { state.center = parseFloat(p.get('center')) || 0; $('center').value = state.center; state.centerSet = true; }
   else if (p.get('pal') === 'div') { state.center = 0; $('center').value = 0; state.centerSet = true; } // links made before 0.4.2
   if (p.has('range')) { const v = parseFloat(p.get('range')); state.limit = v > 0 ? v : null; $('limit').value = state.limit ?? ''; }
@@ -1202,7 +1423,28 @@ function applySettings(p) {
   if (z?.length === 3 && z.every(isFinite) && z[0] >= 1) state.pendingZoom = z;
 }
 
+// Comparing: both values and years, the gap, and all three measures (the selected one leads, as "value").
+function renderCompareTable() {
+  const c = state.view.cmp, others = Object.keys(MEASURES).filter(m => m !== c.measure);
+  const cols = [['name','Country'], ['region','Region'], ['value', MEASURES[c.measure], 1], ['v1','Earlier value',1], ['y1','Year',1],
+                ['v2','Later value',1], ['y2','Year',1], ['span','Years apart',1], ...others.map(m => [m, MEASURES[m], 1])];
+  $('tbl').querySelector('thead').innerHTML = '<tr>' + cols.map(([k, l, n]) => `<th data-k="${k}" class="${n ? 'num' : ''}">${l}${state.sortK === k ? (state.sortDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('') + '</tr>';
+  const k = cols.some(x => x[0] === state.sortK) ? state.sortK : 'value', dir = state.sortDir;
+  // Blanks (% change not possible) sort last in either direction.
+  const rows = [...(state.visRows || state.rows)].sort((a, b) => a[k] == null ? 1 : b[k] == null ? -1 : (a[k] > b[k] ? 1 : a[k] < b[k] ? -1 : 0) * dir);
+  const cell = (m, v) => `<td class="num">${v == null ? '—' : fmtSigned(v) + (m === 'pct' ? '%' : '')}</td>`;
+  const yr = (y, want) => `<td class="num"${y !== want ? ` title="Nearest year to ${want}"` : ''}>${y}${y !== want ? '*' : ''}</td>`;
+  const missing = Object.keys(state.countries).filter(id => inSel(id) && !state.byIso.has(id))
+                    .map(id => ({ id, name: state.countries[id].name, region: regionOf(id) })).sort((a, b) => a.name.localeCompare(b.name));
+  $('tbl').querySelector('tbody').innerHTML =
+    rows.map(r => `<tr class="${r.lag ? 'stale' : ''}"><td>${esc(r.name)}</td><td>${esc(r.region)}</td>${cell(c.measure, r.value)}` +
+                  `<td class="num">${fmt(r.v1)}</td>${yr(r.y1, c.from)}<td class="num">${fmt(r.v2)}</td>${yr(r.y2, c.to)}<td class="num">${r.span}</td>` +
+                  others.map(m => cell(m, r[m])).join('') + '</tr>').join('') +
+    missing.map(m => `<tr class="stale"><td>${esc(m.name)}</td><td>${esc(m.region)}</td><td class="num" colspan="${cols.length - 2}" style="text-align:left">` +
+                     `${state.excluded?.has(m.id) ? esc(state.excluded.get(m.id)) : 'no data'}</td></tr>`).join('');
+}
 function renderTable() {
+  if (state.view?.cmp) return renderCompareTable();
   const letters = state.view?.letters || [];
   const cols = [['name','Country'], ['region','Region'], ['value','Value',1], ...letters.map(L => [L, L, 1]), ['year','Year',1], ['lag','Years behind',1]];
   $('tbl').querySelector('thead').innerHTML = '<tr>' + cols.map(([k, l, n]) => `<th data-k="${k}" class="${n ? 'num' : ''}">${l}${state.sortK === k ? (state.sortDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('') + '</tr>';
@@ -1355,6 +1597,15 @@ for (const key of ['mode', 'scale', 'hatch', 'pal', 'outliers', 'outScope']) {
 }
 $('showSel').addEventListener('change', e => { state.show = e.target.value; if (state.view) render(); zoomToSelection(); renderYearSel(); });
 $('yearSel').addEventListener('change', e => setYear(e.target.value));
+$('cmp').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.getAttribute('aria-disabled') === 'true') return; setCompare(b.dataset.v === 'on'); });
+$('fromSel').addEventListener('change', e => setFrom(e.target.value));
+$('tol').addEventListener('change', e => {
+  const v = Math.round(parseFloat(e.target.value)), t = isFinite(v) ? Math.max(0, Math.min(CMP_TOL_MAX, v)) : CMP_TOL;
+  e.target.value = t;
+  if (t !== state.cmp.tol) { state.cmp.tol = t; if (state.cmp.on && state.spec) runView(state.spec).catch(showError); }
+});
+$('measure').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.v === state.cmp.measure) return;
+  state.cmp.measure = b.dataset.v; syncCmpUI(); if (state.cmp.on && state.spec) runView(state.spec).catch(showError); });
 $('yearPrev').onclick = () => { const o = [...$('yearSel').options].filter(x => !x.disabled), i = o.findIndex(x => x.value === $('yearSel').value); if (o[i + 1]) setYear(o[i + 1].value); };
 $('yearNext').onclick = () => { const o = [...$('yearSel').options].filter(x => !x.disabled), i = o.findIndex(x => x.value === $('yearSel').value); if (i > 0) setYear(o[i - 1].value); };
 $('warnings').addEventListener('click', e => {
@@ -1373,6 +1624,7 @@ function resetAdv() {
   $('advPreset').value = ''; renderSlots(); validateAdv();
 }
 $('resetBtn').onclick = () => {
+  state.cmp = { on: false, from: null, tol: CMP_TOL, measure: 'rate', saved: null };
   for (const [k, v] of Object.entries(DEFAULTS)) setSeg(k, v);
   state.center = 0; state.limit = null; $('center').value = 0; $('limit').value = ''; state.centerSet = false;
   state.outK = 3; $('outK').value = 3; state.show = ''; fillShowSel(); state.year = null; renderYearSel();
@@ -1391,8 +1643,45 @@ function csvCell(v) {
   const s = String(v);
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
+// Comparing two years: both values and years, the gap, all three measures, and the matching rule.
+function buildCompareCSV(now) {
+  const v = state.view, c = v.cmp, out = state.out, rows = state.visRows || state.rows;
+  const wbRegion = iso => state.countries[iso]?.region || '';
+  const selName = state.show ? (regionOptions().find(([k]) => k === state.show)?.[1] || state.show) : 'All countries';
+  const meta = [
+    ['World Country Dashboard export', ''],
+    ['Statistic', indInfo(v.code).name],
+    ['Code', v.code],
+    ['Units of the statistic', v.unitBase || ''],
+    ['Source', 'Change calculated in the dashboard from World Bank World Development Indicators (not a World Bank figure)'],
+    ['Comparing', `${c.from} to ${c.to}`],
+    ['Year rule', v.yearRule],
+    ['Map colored by', MEASURES[c.measure]],
+    ['Measures', 'change_per_year = (later - earlier) / years_apart; absolute_change = later - earlier; percent_change = (later - earlier) / earlier x 100, blank when the earlier value is 0 or negative'],
+    ['Revisions', "Values are the World Bank's current figures for those years, which may differ from figures published at the time. A change can also come from a new census, survey or method."],
+    ['World Bank data last updated', v.lastupdated || 'unknown'],
+    ['Downloaded', localStamp(now)],
+    ['Countries included', `${selName}${state.show ? ' (World Bank region)' : ''}`],
+    ['Outlier flags', out ? `robust z > ${state.outK} from the ${state.outScope === 'region' ? 'World Bank region' : (state.show ? 'shown countries' : 'world')} median change, ${out.useLog ? 'log scale' : 'raw values'}` : 'off'],
+    ['Dashboard view (to reopen: paste this after world-dashboard.html in the browser address)', '#' + location.hash.slice(1)],
+    ...((state.notes || []).map(n => [state.show ? 'Note (whole calculation, all countries)' : 'Note', n.text])),
+  ];
+  const head = ['country', 'iso3', 'world_bank_region', `value_earlier`, 'year_earlier', 'value_later', 'year_later', 'years_apart',
+                'change_per_year', 'absolute_change', 'percent_change', `years_moved_from_${c.from}_${c.to}`, 'status', 'outlier_robust_z', 'outlier_direction'];
+  const body = [...rows].sort((a, b) => a.name.localeCompare(b.name)).map(r => {
+    const o = out?.flags.get(r.iso3);
+    return [r.name, r.iso3, wbRegion(r.iso3), r.v1, r.y1, r.v2, r.y2, r.span, r.rate, r.abs, r.pct ?? '', r.lag, 'value',
+            o ? +o.z.toFixed(3) : '', o ? (o.z > 0 ? 'high' : 'low') : ''];
+  });
+  const missing = Object.keys(state.countries).filter(id => inSel(id) && !state.byIso.has(id))
+    .sort((a, b) => state.countries[a].name.localeCompare(state.countries[b].name))
+    .map(id => [state.countries[id].name, id, wbRegion(id), '', '', '', '', '', '', '', '', '', state.excluded?.get(id) || 'no data', '', '']);
+  const lines = [...meta, [], head, ...body, ...missing].map(r => r.map(csvCell).join(','));
+  return new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+}
 function buildCSV(now) {
   const v = state.view;
+  if (v.cmp) return buildCompareCSV(now);
   const letters = v.letters || [], out = state.out, rows = state.visRows || state.rows;
   const wbRegion = iso => state.countries[iso]?.region || '';
   const selName = state.show ? (regionOptions().find(([k]) => k === state.show)?.[1] || state.show) : 'All countries';
@@ -1436,9 +1725,9 @@ function buildCSV(now) {
 // One file name for every export of this view: <statistic>_<YYYY-MM-DD_HHMM> (local time).
 function exportBase(now) {
   // Shorten the statistic's name, then add the year, so a long name never cuts the year off.
-  const base = state.view.name.replace(/ \(as of \d{4}\)$/, '');
+  const v = state.view, base = v.slugName || v.name.replace(/ \(as of \d{4}\)$/, '');
   const slug = (base.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60).replace(/-$/, '') || 'map') +
-               (state.year == null ? '' : `-as-of-${state.year}`);
+               (v.cmp ? `-${v.cmp.from}-to-${v.cmp.to}` : state.year == null ? '' : `-as-of-${state.year}`);
   const p = n => String(n).padStart(2, '0');
   return `${slug}_${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}_${p(now.getHours())}${p(now.getMinutes())}`;
 }
@@ -1536,16 +1825,16 @@ function buildExportSVG(now) {
       return () => { parts.push(T(rx + 42, ry + 13, label, 12, { fill: ink2 })); rx += 42 + wTxt; };
     };
     if (L.useHatch) {
-      parts.push(T(rx, ry + 12, state.year == null ? `Data age (latest year = ${state.maxYear})` : `Data age (years before ${state.year})`, 12, { fill: ink2 })); ry += 20;
+      parts.push(T(rx, ry + 12, ageTitle(), 12, { fill: ink2 })); ry += 20;
       const mid = sc.kind === 'div' ? sc.interp(0.85) : sc.interp(0.55);
-      for (const l of AGE_LEVELS) {
-        const n = L.rows.filter(r => (ageHatch(r.lag) || null) === l.id).length;
+      for (const l of ageLevels()) {
+        const n = L.rows.filter(r => (hatchOf(r) || null) === l.id).length;
         const done = swatch(mid, `${l.label} (${n})`);
         if (l.id) parts.push(`<rect x="${rx}" y="${ry}" width="36" height="18" rx="2" fill="url(#${l.id})"/>`);
         done();
       }
     } else { parts.push(T(rx, ry + 12, state.mode === 'year' ? 'Color shows data year.' : 'Old data not striped.', 12, { fill: ink2 })); ry += 20; }
-    swatch(L.nodata, state.excluded?.size ? 'No data / hidden by filter' : 'No data', L.ndOutline ? ` stroke="${axis}"` : '')();
+    swatch(L.nodata, noDataLabel(), L.ndOutline ? ` stroke="${axis}"` : '')();
     if (state.out?.flags.size) swatch('none', `Flagged outlier (${state.out.flags.size})`, ` stroke="${ink}" stroke-width="2"`)();
     if (state.show) swatch(css('--page'), 'Outside the selection', ` stroke="${axis}"`)();
     y = Math.max(leftBottom, ry + 26) + 10;
@@ -1553,9 +1842,9 @@ function buildExportSVG(now) {
     // Footer: source, dates, and the notes that explain how a calculation was made
     const when = localStamp(now);
     const foot = [
-      v.letters ? 'Calculated in the World Country Dashboard from World Bank World Development Indicators. Not a World Bank figure.'
+      v.letters || v.cmp ? 'Calculated in the World Country Dashboard from World Bank World Development Indicators. Not a World Bank figure.'
                 : 'Source: World Bank, World Development Indicators (api.worldbank.org).',
-      `World Bank data last updated ${v.lastupdated || 'unknown'} · ${state.year == null ? `latest year shown ${state.maxYear ?? '—'}` : `as of ${state.year} (values from ${winText(yearWindow(state.year))})`} · image made ${when}.`,
+      `World Bank data last updated ${v.lastupdated || 'unknown'} · ${v.cmp ? `change from ${v.cmp.from} to ${v.cmp.to}` : state.year == null ? `latest year shown ${state.maxYear ?? '—'}` : `as of ${state.year} (values from ${winText(yearWindow(state.year))})`} · image made ${when}.`,
       `Year rule: ${v.yearRule}.${state.year == null ? '' : ' Values are the World Bank\'s current figures for those years, which may differ from figures published at the time.'}`,
       ...((state.notes || []).map(n => 'Note: ' + n.text)),
       'Map: Natural Earth 1:50m. Boundaries are illustrative and do not imply any position on disputed territory.',

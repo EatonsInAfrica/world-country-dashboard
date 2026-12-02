@@ -1,6 +1,6 @@
 # World Country Dashboard: User Guide
 
-*Matches dashboard version 0.5.2 (2026-12-01). See [What's new](#whats-new) at the end, and the [Glossary](#glossary) for unfamiliar terms.*
+*Matches dashboard version 0.6.0 (2026-12-02). See [What's new](#whats-new) at the end, and the [Glossary](#glossary) for unfamiliar terms.*
 
 Questions to keep in mind while using the dashboard:
 
@@ -15,7 +15,7 @@ The dashboard answers the first question quickly. The second one is up to you. T
 
 ### What it is
 
-The dashboard is a world map of any of about 1,500 statistics from the World Bank's World Development Indicators (WDI). Examples are population, fertility, literacy, GDP per person, internet use and refugees. Each time it loads, it fetches the latest numbers from the World Bank. Nothing is stored in the file, so you always see the current release. It shows each country's latest figure by default, and you can also look at the world as of an earlier year (see [Look at an earlier year](#look-at-an-earlier-year)).
+The dashboard is a world map of any of about 1,500 statistics from the World Bank's World Development Indicators (WDI). Examples are population, fertility, literacy, GDP per person, internet use and refugees. Each time it loads, it fetches the latest numbers from the World Bank. Nothing is stored in the file, so you always see the current release. It shows each country's latest figure by default, and you can also look at the world as of an earlier year (see [Look at an earlier year](#look-at-an-earlier-year)) or map how countries changed between two years (see [Compare two years](#compare-two-years)).
 
 ### What it isn't
 
@@ -119,6 +119,45 @@ The **Year** control is the first setting in the row under the tabs. It starts o
 **Past figures are today's version.** A 2015 value is the World Bank's **current** figure for 2015. The World Bank revises past figures as better data arrives, especially for population and GDP, so it may not match a report written in 2015. Exports with a chosen year say this.
 
 **Reset** returns the Year to *Latest*.
+
+### Compare two years
+
+**Compare two years** maps how much each country changed between two years, for example fertility from 1990 to 2024. It works on the **One statistic** tab only.
+
+1. **Map a statistic and wait for the Year list to load.** Until then, *On* is greyed out.
+2. **Set Compare two years to On.** Three more settings appear, and **Year** becomes **To year** (the later year). The dashboard picks a starting pair, which you can change:
+   - *To year*: the newest year that nearly as many countries report as the best-covered year. A new year that only a few countries have reported yet is skipped.
+   - *From year*: the year closest to 20 years before it.
+3. **Pick the years.** Use **To year** (or ◀ ▶) for the later year and **From year** for the earlier one. *From year* lists only years before *To year*, with how many countries report each one. If you move *To year* to or before *From year*, *From year* moves back to about 20 years earlier.
+4. **Choose a Measure:**
+   - **Change per year** (the default): the change divided by the years between the two values actually used. Use this to compare countries, because the gap can differ between countries (see the next point).
+   - **Absolute change**: later value minus earlier value, in the statistic's own units. For a percentage statistic, such as literacy, this is the change in **percentage points**.
+   - **% change**: the change as a percentage of the earlier value. It can't be worked out when the earlier value is 0 or negative, so those countries are left out and named in a note.
+
+**Nearest within ± years (default 2).** Many statistics aren't reported every year. If a country has no value for a chosen year, the dashboard uses its nearest value up to this many years away. Set it to **0** for exact years only, or up to **5** for sparse survey data.
+- On a tie (one year before and one after), it takes the year **closer to the middle** of the period, so a country's gap is never stretched.
+- Countries with no value close enough to either year are left out. The note above the map counts them, and hovering over a gray country says which year is missing.
+- **Stripes now mean "nearby year used"**: sparse stripes for 1–2 years off, dense for 3–5. Countries without stripes have exact values for both years. The hover box and the table show the years actually used, and the table marks nearby years with \*.
+
+*Example (as checked in December 2026):* *Literacy rate, adult total*, from 2000 to 2020, ±2. 69 countries are shown, but only 11 have values for both exact years. India uses 2001 (61.0%) and 2020 (75.5%): +14.5 percentage points over 19 years, or +0.76 a year. Tanzania uses 2002 and 2020, so it is striped. Kenya is left out because its only value since 1996 is from 2000, with nothing near 2020. 101 countries with some literacy data have no value near one or both years.
+
+**What changes on the page:**
+- **Colors switch to two-sided, centered on 0:** blue fell, red rose, gray about the same. You can still change them. When you turn comparing off, your earlier color settings come back.
+- **Color by: Data year is greyed out,** because the stripes now show which years were used.
+- The title names the measure and the years, for example *…: change per year, 2000–2020*.
+- The summary line shows how many countries have exact years at both ends, and the range of gaps (*Years apart*).
+- The table shows both values and years, the gap, and all three measures. Click a heading to sort.
+- **Flag outliers** works on the change, not on the values themselves.
+- Links, the CSV and the images record the two years, the ± setting and the measure. File names end in, for example, `…-2000-to-2020_….csv`.
+
+**Read changes with care.**
+- **A change can be an artifact.** A new census, a new survey or a change in method can move a figure that didn't really move. Check the largest changes against *About this statistic* and the original source before reading much into them.
+- **Past figures are today's version.** Both values are the World Bank's current figures, which may have been revised since they were first published.
+- **Modeled statistics change smoothly.** Statistics such as fertility and population are largely modeled estimates with a value for every year, so they show tidy trends. Survey-based statistics such as literacy and poverty have big gaps and fewer countries. Compare the *exact years* count with *Countries shown*.
+- **% change of a percentage is relative.** Literacy going from 40% to 60% shows as +50%, not +20. The dashboard notes this for percentage statistics. Use *Absolute change* for percentage points.
+- **% change misbehaves near zero.** A small earlier value makes the percentage huge. US GDP growth went from 2.97% in 2018 to −2.08% in 2020, which shows as a −170% change. For growth rates and balances, use *Absolute change* or *Change per year*.
+
+**Turn it off** with **Compare two years → Off**. The Year stays on the later year. Mapping a statistic on the **Combine** or **Advanced** tab also turns it off, with a note.
 
 ### Look at one region
 
@@ -301,6 +340,7 @@ These were built while developing the dashboard. Each one includes what to watch
 - *Access to electricity (% of population)* as One statistic, then **Flag outliers → Its region**: who is behind or ahead of their neighbors?
 - *GDP per capita, PPP (current international $)* on **Log** scale vs **Linear**: see how the scale changes the story.
 - *Under-5 mortality rate* as of 2000, then step forward with **▶** to *Latest*: watch how each region changes. Check the *reported* counts as you go.
+- *Life expectancy at birth, total* with **Compare two years** from 2000 to the newest well-reported year: where did it rise most, and did it fall anywhere? Check the largest changes against the source before reading much into them.
 - **Check your own formula:** *Current health expenditure per capita (current US$)* ÷ *GDP per capita (current US$)* × 100 (Combine two). The World Bank also publishes this directly as *Current health expenditure (% of GDP)*. Map both. For most countries they match within a fraction of a point. A few differ much more (in November 2026, Yemen 22.7% vs 9.7% and Turkmenistan 11.0% vs 5.5%), probably because the published figure uses different GDP or population estimates or years. If most countries don't roughly match, something in your formula or your choice of statistics is off. This is a good habit before trusting any combined statistic.
 
 ---
@@ -311,6 +351,7 @@ These were built while developing the dashboard. Each one includes what to watch
 |---|---|
 | Find a statistic | Search box (check the name and code before clicking), or **Browse datasets** |
 | See an earlier year | **Year** → pick a year, or step with ◀ ▶ |
+| See how countries changed between two years | **Compare two years → On**, then pick **From year** and **To year** |
 | See how old the data is | **Color by → Data year**, or look for stripes |
 | Compare countries fairly when sizes differ hugely | **Scale → Log** or **Rank** (One-sided colors only) |
 | Show above/below a target | **Colors → Two-sided**, then set **Middle value** |
@@ -328,6 +369,7 @@ These were built while developing the dashboard. Each one includes what to watch
 ## Glossary
 
 - **As of (a year):** with a year chosen, each country's newest value from that year or up to 19 years before it.
+- **Change per year:** with **Compare two years**, the change between the two values divided by the years between them. It keeps countries comparable when their values come from slightly different years.
 - **CSV:** a plain table file (comma-separated values) that opens in Excel or Google Sheets.
 - **Current vs constant dollars:** *current* dollars are each year's prices; *constant* dollars remove inflation so years can be compared.
 - **Economy:** the World Bank's word for a country or territory it reports on. There are 217, including territories such as Puerto Rico and Greenland.
@@ -337,6 +379,7 @@ These were built while developing the dashboard. Each one includes what to watch
 - **Log scale:** colors spaced by multiples (1, 10, 100, 1,000) instead of equal steps, so huge and small countries both show detail.
 - **Median:** the middle value when countries are sorted. Half are above and half below.
 - **Other people in need of international protection:** a UNHCR category for people outside their country who need protection but are not counted as refugees or asylum seekers, many of them Venezuelans.
+- **Percentage points:** the difference between two percentages. Literacy rising from 40% to 60% is +20 percentage points, but a +50% change.
 - **PPP (purchasing power parity), current international $:** money adjusted for what it buys in each country, so living standards can be compared.
 - **Preset:** a ready-made formula and color setting in the Advanced tab.
 - **Rank scale:** colors by position in the sorted list (lowest to highest) and ignores the size of the gaps.
@@ -352,6 +395,10 @@ These were built while developing the dashboard. Each one includes what to watch
 ## What's new
 
 The newest version is first.
+
+**0.6.0 (2026-12-02)**
+- **Compare two years** (One statistic tab): map the change between two years as change per year, absolute change or % change. A country with no value for a chosen year uses its nearest year within ± a set number of years (default 2), and stripes mark where that happened.
+- Guide: [Compare two years](#compare-two-years), plus a quick-reference row, an idea to try and two Glossary entries.
 
 **0.5.2 (2026-12-01)**
 - **User guide** link at the top right of the dashboard opens this guide as a web page, in a new tab.

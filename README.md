@@ -12,6 +12,7 @@ Open `world-dashboard.html` in a browser. It needs an internet connection; no in
 - **Year: Latest (default):** each country's most recent non-empty year (`mrnev=1`). Years differ by country.
 - **Year: a chosen year ("as of"):** each country's most recent value from that year or up to 19 years before it (a 20-year window). The page downloads the full history (1960 to now) for the statistics shown, in the background after the map appears. The Year list offers only years where at least one country has a value, with "reported" (value for that exact year) and "shown" (on the map, including older values) counts for the countries in the current Show selection.
 - **Revisions:** values for past years are the World Bank's current figures, which may differ from figures published at the time.
+- **Compare two years (One statistic only):** for each country, the value for each chosen year, or its nearest value within ±N years (N = 0–5, default 2; on a tie, the year closer to the middle of the period). Countries without a value near both years are left out and counted in a note. Measures: change per year (change ÷ the years between the two values actually used; the default), absolute change, and % change (only when the earlier value is above 0). These are calculated in the page, not World Bank figures.
 - **Combined statistics:** calculated in the page. For each country, the page uses the latest year (within 20 years, ending at the chosen year if there is one) where both statistics have a value. These are not World Bank figures.
 
 ## Design decisions
@@ -19,6 +20,7 @@ Open `world-dashboard.html` in a browser. It needs an internet connection; no in
 | Decision | Choice | Reason |
 |---|---|---|
 | Past years | "As of" a chosen year, with a 20-year look-back, not "exact year only" | Matches the Latest rule and the Combine/Advanced year rule; exact-year maps leave large gaps for survey data. The list's "reported" count shows how many countries have that exact year |
+| Comparing years | Nearest year within ±2 (adjustable 0–5), change per year by default, two-sided colors around 0 | Exact years only leave large gaps for survey data; dividing by each country's actual gap keeps countries comparable when the nearby years differ |
 | Showing old data | Diagonal stripes: solid for latest or 1 year behind, sparse stripes for 2–4 years, dense stripes for 5+ years | Fading lightened colors and was confused with low values (v0.1.0) |
 | Color | Single-hue blue, light to dark (dataviz reference palette) | Shows magnitude; reversed in dark mode |
 | Somaliland | Shaded with Somalia | World Bank reports Somalia as one economy |
@@ -35,6 +37,14 @@ Boundaries are illustrative and do not imply any position on disputed territory.
 - i18n-iso-countries@7.11.3 (to convert map country codes to World Bank codes)
 
 ## Changelog
+
+### v0.6.0 (2026-12-02)
+- "Compare two years" on the One statistic tab: From year / To year, "Nearest within ± years" (0–5, default 2), and Measure (change per year, absolute change, % change)
+- Tie rule: the year toward the middle of the period, so a country's gap is never stretched; countries whose nearest values meet or cross are left out
+- Stripes mark countries using a nearby year (1–2 or 3–5 years off); the hover box, table and CSV show the years used
+- Notes count countries left out and why, warn when gaps differ (for absolute and % change), list countries with an earlier value of 0 or below (% change), explain percentage points for % statistics, and remind that changes can come from new methods or revisions
+- Turning comparing on switches to two-sided colors around 0 and greys out Color by: Data year; turning it off restores the earlier color settings. Mapping a Combine or Advanced statistic turns it off with a note
+- Links (`cmp`, `tol`, `measure`), CSV columns (both values and years, years apart, all three measures, years moved) and file names (`-2000-to-2020`) record the comparison
 
 ### v0.5.2 (2026-12-01)
 - "User guide" link in the header opens `user-guide.html` in a new tab. The page is generated from USER-GUIDE.md by `tools/md2html.py`, which stops on any link to a missing heading
