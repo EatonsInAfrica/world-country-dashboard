@@ -1,6 +1,6 @@
 # World Country Dashboard: User Guide
 
-*Matches dashboard version 0.6.0 (2026-12-02). See [What's new](#whats-new) at the end, and the [Glossary](#glossary) for unfamiliar terms.*
+*Matches dashboard version 0.8.1 (2026-12-10). See [What's new](#whats-new) at the end, and the [Glossary](#glossary) for unfamiliar terms.*
 
 Questions to keep in mind while using the dashboard:
 
@@ -41,7 +41,7 @@ Work through these steps once with the dashboard open beside this guide.
    - Pressing **Enter** maps the *top* result, so glance at the list first. Many names are similar.
    - Another way is **Browse datasets** (top right). It lists every statistic by topic, plus a row of *Suggested starting points*.
 
-2. **Read the colors.** Light blue is low and dark blue is high. The legend under the map gives the numbers. **Light gray means no data**, which is not the same as zero.
+2. **Read the colors.** With the default colors, light blue is low and dark blue is high. The legend under the map gives the numbers. **Light gray means no data**, which is not the same as zero.
 
 3. **Hover over a country.** A box shows the country's value and the year it comes from. On a touch screen, tap instead, or use the table (step 7), which has the same information.
    - Years differ between countries. With **Year** set to *Latest* (the default), each country on this tab shows its most recent value, however old it is.
@@ -223,7 +223,7 @@ The **Year** control is the first setting in the **Data** group, under the searc
 *Example (as checked in December 2026):* *Literacy rate, adult total*, from 2000 to 2020, ±2. 69 countries are shown, but only 11 have values for both exact years. India uses 2001 (61.0%) and 2020 (75.5%): +14.5 percentage points over 19 years, or +0.76 a year. Tanzania uses 2002 and 2020, so it is striped. Kenya is left out because its only value since 1996 is from 2000, with nothing near 2020. 101 countries with some literacy data have no value near one or both years.
 
 **What changes on the page:**
-- **Colors switch to two-sided, centered on 0:** blue fell, red rose, gray about the same. You can still change them. When you turn comparing off, your earlier color settings come back.
+- **Colors switch to two-sided, centered on 0:** with the default colors, blue fell, red rose, gray about the same. You can still change them. When you turn comparing off, your earlier color settings come back.
 - **Color by: Data year is greyed out,** because the stripes now show which years were used.
 - The title names the measure and the years, for example *…: change per year, 2000–2020*.
 - The summary line shows how many countries have exact years at both ends, and the range of gaps (*Years apart*).
@@ -260,7 +260,7 @@ Set **Flag outliers** to **On**. Countries that are unusually far from the typic
 
 ### Share a view
 
-Every setting is saved in the address bar of your browser, including the statistic, year, colors, region, sort, outlier settings and zoom. **Copy the whole address and send it.** Whoever opens it sees exactly the same map, with the World Bank's figures as they stand that day. A link with *Latest* shows the newest figures, which may be for a later year than when you shared it. A link with a chosen year stays on that year.
+Every setting is saved in the address bar of your browser, including the statistic, year, colors (color set, custom colors and steps), region, sort, outlier settings and zoom. **Preview color vision is not saved**, so the person you send it to sees normal colors. **Copy the whole address and send it.** Whoever opens it sees exactly the same map, with the World Bank's figures as they stand that day. A link with *Latest* shows the newest figures, which may be for a later year than when you shared it. A link with a chosen year stays on that year.
 
 **Reset** (top right) clears everything back to the default map.
 
@@ -298,6 +298,7 @@ Before you draw a conclusion from a map, check these:
 3. **Definition.** Open *About this statistic*. Is it a share of the whole population or of adults? Current or constant dollars? Is it estimated or modeled?
 4. **Reporting units.** The World Bank reports some places differently from what you might expect. Somaliland is included in Somalia, Jersey and Guernsey are combined as the *Channel Islands*, and Taiwan, Western Sahara and Northern Cyprus have no data. Very small places such as Tuvalu and Gibraltar appear only in the table.
 5. **Past years.** With a chosen year, compare *reported* with *shown* in the Year list. A big gap means most countries show older values. Also remember that past figures are the World Bank's current, revised versions.
+6. **Scale.** *Log*, *Rank* and *Steps* change how big differences look. With **Steps: Equal counts**, every band holds the same number of countries, even when the values in one band differ hugely and two neighboring bands barely differ. Read the band boundaries in the legend before saying how far apart two countries are.
 6. **Alternative explanations.** A striking pattern may have a dull cause, such as a change in method, a census year, or migrant workers counted as residents (see Example A below).
 
 A useful habit is to ask what data would change your conclusion. If one country, one old year or one definition is doing all the work, say so.
@@ -486,7 +487,7 @@ The newest version is first.
 
 **0.8.1 (2026-12-10)**
 - Settings are now in three labeled groups: **Data**, **Colors** (tinted) and **Checks**. Settings that appear only when needed open in a second row inside their own group, so the rest stays in place.
-- Guide: [Change how the colors work](#change-how-the-colors-work) describes the groups.
+- Guide: [Change how the colors work](#change-how-the-colors-work) describes the groups. The guide was also brought up to date: version line, default-color wording, what links save, and a *Scale* check in [Reading carefully](#part-4-reading-carefully).
 
 **0.8.0 (2026-12-10)**
 - **Scale → Steps:** color countries in 2 to 12 bands (default 7), with boundaries by equal counts, equal ranges or rounded numbers. It works with One-sided and Two-sided colors; two-sided bands never straddle the middle value.
