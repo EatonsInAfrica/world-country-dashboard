@@ -138,12 +138,14 @@
 <hr>
 <h2 id="part-3-everyday-tasks">Part 3. Everyday tasks</h2>
 <h3 id="change-how-the-colors-work">Change how the colors work</h3>
-<p>The settings are in the row under the tabs. Some settings appear only when they apply. <em>Middle value</em> and <em>Range ±</em> appear with Two-sided colors, and <em>Threshold</em> and <em>Compare each country with</em> appear with Flag outliers on.</p>
+<p>The settings are in the row under the tabs. Some settings appear only when they apply. <em>Middle value</em> and <em>Range ±</em> appear with Two-sided colors, the hex boxes appear with <em>Color set: Custom</em>, and <em>Threshold</em> and <em>Compare each country with</em> appear with Flag outliers on.</p>
 <div class="tablewrap"><table>
 <thead><tr><th>Setting</th><th>Use it when</th></tr></thead>
 <tbody>
 <tr><td><strong>Color by: Value / Data year</strong></td><td><em>Data year</em> colors each country by how old its number is. Use it to check whether a pattern is real or just old data.</td></tr>
-<tr><td><strong>Colors: One-sided / Two-sided</strong></td><td><em>One-sided</em> is light to dark, for "how much". <em>Two-sided</em> uses blue below a <strong>middle value</strong>, gray at the middle and red above, for questions with a natural midpoint such as 0 growth or 50%. See below.</td></tr>
+<tr><td><strong>Colors: One-sided / Two-sided</strong></td><td><em>One-sided</em> is light to dark, for "how much". <em>Two-sided</em> uses one color below a <strong>middle value</strong>, gray at the middle and another color above (blue and red unless you change the color set), for questions with a natural midpoint such as 0 growth or 50%. See below.</td></tr>
+<tr><td><strong>Color set</strong></td><td>Which colors to use: <em>Blue</em> (the default), two other ready-made sets, or <em>Custom</em> for your own colors, such as an organization's colors. See <a href="#choose-the-colors">Choose the colors</a>.</td></tr>
+<tr><td><strong>Preview color vision</strong></td><td>Shows the map as it may look to someone with color blindness. On screen only. See <a href="#check-colors-for-color-blindness">Check colors for color blindness</a>.</td></tr>
 <tr><td><strong>Scale: Linear / Log / Rank</strong></td><td><em>Linear</em> is the default. <em>Log</em> helps when a few huge countries make everyone else look the same, as with population or GDP. <em>Rank</em> colors by position (1st, 2nd, …) and ignores the size of the gaps. When a statistic is very uneven, a note offers <strong>Switch to Rank</strong>, and <strong>Switch to Log</strong> too if every value is above zero. <strong>The Scale buttons are greyed out with Two-sided colors and with Color by: Data year</strong>, because those use their own scale. Hover over them to see why.</td></tr>
 <tr><td><strong>Stripe old data: On / Off</strong></td><td>Leave it on. Turn it off only for a cleaner picture once you have checked the data years.</td></tr>
 </tbody></table></div>
@@ -163,6 +165,66 @@
 <li><strong>"≤" or "≥" in the legend:</strong> if a few extreme countries would wash out the colors for everyone else, the color range ignores the top and bottom 2%. Those countries are drawn in the end colors, and a note names them.
 </li>
 <li><strong>On the Log scale,</strong> countries with zero or negative values can't be placed, so they are drawn gray, the same as no data. A note says how many there are. Switch to Linear or Rank to see them.
+</li>
+</ul>
+<h3 id="choose-the-colors">Choose the colors</h3>
+<p><strong>Color set</strong> offers three ready-made sets and <em>Custom</em>. Its labels change with <strong>Colors: One-sided / Two-sided</strong>:</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Color set</th><th>One-sided (low → high)</th><th>Two-sided (below ← middle → above)</th></tr></thead>
+<tbody>
+<tr><td><strong>Blue (default)</strong></td><td>Light blue → dark blue</td><td>Blue ← gray → red</td></tr>
+<tr><td><strong>Viridis</strong></td><td>Yellow → green → purple</td><td>Purple ← gray → orange</td></tr>
+<tr><td><strong>Cividis</strong></td><td>Yellow → gray-blue → dark blue</td><td>Teal ← gray → brown</td></tr>
+</tbody></table></div>
+<p>All three are chosen to stay readable for people with color blindness: each runs clearly from light to dark, and the two sides of a two-sided map stay distinct. Teal–brown is the gentlest of the three; for the strongest contrast on a two-sided map, use Blue–red or Purple–orange.</p>
+<p><strong>To use your own colors</strong> (for example, an organization's colors):</p>
+<ol>
+<li>Choose <strong>Color set → Custom…</strong>. The boxes start with the colors of the set you were using.
+</li>
+<li>Type a <strong>hex code</strong> in each box, such as <code>#1f77b4</code> (the <code>#</code> is optional; short codes like <code>#fe9</code> work too). Or click the small square beside a box to pick a color.
+<ul>
+<li>One-sided colors use <strong>Low</strong> and <strong>High</strong>. Two-sided colors also use <strong>Middle</strong>.
+</li>
+<li>A box turns red while the code is incomplete or not valid. The map keeps the last valid color until you finish typing.
+</li>
+</ul>
+</li>
+<li>The map fades evenly between your colors.
+</li>
+</ol>
+<p><strong>Notes you may see with custom colors:</strong></p>
+<ul>
+<li><strong>"The low and high colors differ by only … in lightness":</strong> people with color blindness tell shades apart mostly by light versus dark. Two colors of similar lightness, such as a medium red and a medium green, can make the map look flat to them. Make one end clearly lighter.
+</li>
+<li><strong>"… may look alike to people with red-green color blindness":</strong> on a two-sided map, the two sides could be mistaken for each other. Make one end lighter than the other, or choose different colors.
+</li>
+<li><strong>"… close in lightness to the middle color":</strong> values near the middle and far from it may look alike.
+</li>
+<li><strong>"Part of the color range is close to the gray used for No data":</strong> some countries may look as if they have no data.
+</li>
+<li><strong>"Near-opposite hues … the middle of the range is grayish":</strong> with two very different colors, such as yellow and navy, the middle shades turn gray-brown. That keeps the steps even. If you'd rather avoid it, use two shades of one color, or a ready-made set.
+</li>
+</ul>
+<p>These notes are warnings, not rules: the map still uses your colors.</p>
+<p>Your colors are saved in the link and listed in the CSV and at the bottom of downloaded images. Images use your colors exactly as typed, even when your screen is in dark mode. (The ready-made sets switch to darker versions on a dark screen; images always use the light versions.)</p>
+<h3 id="check-colors-for-color-blindness">Check colors for color blindness</h3>
+<p><strong>Preview color vision</strong> shows the map and legend as they may look to someone with:</p>
+<ul>
+<li><strong>Red-blind</strong> (protanopia) or <strong>Green-blind</strong> (deuteranopia) vision. These are the common forms of color blindness.
+</li>
+<li><strong>Blue-blind</strong> (tritanopia) vision, which is rare.
+</li>
+<li><strong>No color</strong> (grayscale). This shows only light and dark, which is what most color-blind readers rely on.
+</li>
+</ul>
+<p>With <em>Custom</em>, a row of small strips under the hex boxes shows your colors the same ways, so you can check them before looking at the whole map.</p>
+<p><strong>What the preview can and can't tell you:</strong></p>
+<ul>
+<li><strong>It's a simulation of the strongest form</strong> of each type (Machado, Oliveira &amp; Fernandes, 2009). Most people with color blindness see somewhat more color than this, so the preview errs on the cautious side.
+</li>
+<li><strong>It's on this screen only.</strong> Downloads and links always use the normal colors, so you can't send a gray map by mistake. A note above the map reminds you while the preview is on.
+</li>
+<li><strong>Screens and people vary.</strong> If a map matters, ask a color-blind colleague to look at it.
 </li>
 </ul>
 <h3 id="look-at-an-earlier-year">Look at an earlier year</h3>
@@ -298,10 +360,10 @@
 <tr><td><strong>⬇ PNG</strong></td><td>The same picture as a 2,400-pixel image. It is usually the better choice for slides and documents.</td></tr>
 <tr><td><strong>⬇ All (.zip)</strong></td><td>All three together, with matching names and times.</td></tr>
 </tbody></table></div>
-<p>Images always use light colors, even if your computer is in dark mode. They show the region and zoom you chose.</p>
+<p>Images always use light colors, even if your computer is in dark mode, and custom colors exactly as typed. They show the region and zoom you chose. <strong>Preview color vision</strong> never affects them.</p>
 <p><strong>Notes on the CSV:</strong></p>
 <ul>
-<li><strong>The top rows describe the data:</strong> the statistic, source, <strong>Year</strong> (<em>Latest</em> or <em>As of 2015</em>), year rule, download date and the <em>Dashboard view</em>. With a chosen year, a <em>Revisions</em> row notes that past figures are the World Bank's current versions.
+<li><strong>The top rows describe the data:</strong> the statistic, source, <strong>Year</strong> (<em>Latest</em> or <em>As of 2015</em>), year rule, download date, <strong>Map colors</strong> and the <em>Dashboard view</em>. With a chosen year, a <em>Revisions</em> row notes that past figures are the World Bank's current versions.
 </li>
 <li><strong>The <em>years_behind</em> column</strong> is named for what it counts from: <code>years_behind_latest</code>, or for example <code>years_behind_2015</code> with a chosen year.
 </li>
@@ -517,6 +579,8 @@
 <tr><td>See how old the data is</td><td><strong>Color by → Data year</strong>, or look for stripes</td></tr>
 <tr><td>Compare countries fairly when sizes differ hugely</td><td><strong>Scale → Log</strong> or <strong>Rank</strong> (One-sided colors only)</td></tr>
 <tr><td>Show above/below a target</td><td><strong>Colors → Two-sided</strong>, then set <strong>Middle value</strong></td></tr>
+<tr><td>Use my organization's colors</td><td><strong>Color set → Custom…</strong>, then type the hex codes</td></tr>
+<tr><td>Check the map works for color-blind readers</td><td><strong>Preview color vision</strong> → each option in turn</td></tr>
 <tr><td>Focus on one region</td><td><strong>Show</strong></td></tr>
 <tr><td>Find unusual countries</td><td><strong>Flag outliers → On</strong></td></tr>
 <tr><td>Share exactly what I see</td><td>Copy the whole browser address</td></tr>
@@ -532,6 +596,8 @@
 </li>
 <li><strong>Change per year:</strong> with <strong>Compare two years</strong>, the change between the two values divided by the years between them. It keeps countries comparable when their values come from slightly different years.
 </li>
+<li><strong>Color blindness (color-vision difference):</strong> difficulty telling some colors apart, most often red from green. It is much more common in men than in women, and is common enough that some readers of any widely shared map will have it.
+</li>
 <li><strong>CSV:</strong> a plain table file (comma-separated values) that opens in Excel or Google Sheets.
 </li>
 <li><strong>Current vs constant dollars:</strong> <em>current</em> dollars are each year's prices; <em>constant</em> dollars remove inflation so years can be compared.
@@ -539,6 +605,8 @@
 <li><strong>Economy:</strong> the World Bank's word for a country or territory it reports on. There are 217, including territories such as Puerto Rico and Greenland.
 </li>
 <li><strong>Filled zeros:</strong> values the dashboard set to 0 because <em>Missing = 0</em> is ticked and the country had no value at all. Shown in <em>italics</em>.
+</li>
+<li><strong>Hex code:</strong> a color written as <code>#</code> and six characters (0–9, a–f), such as <code>#1f77b4</code>: two each for red, green and blue. Design tools and brand guides list colors this way.
 </li>
 <li><strong>Latest year / years behind:</strong> <em>latest year</em> is the newest year any country reports for this statistic. <em>Years behind</em> is how much older a country's figure is than the latest year, or than the chosen year.
 </li>
@@ -574,6 +642,17 @@
 <hr>
 <h2 id="whats-new">What's new</h2>
 <p>The newest version is first.</p>
+<p><strong>0.7.0 (2026-12-10)</strong></p>
+<ul>
+<li><strong>Color set:</strong> two more ready-made color sets chosen for color-blind readers (Viridis and Cividis, with matching two-sided versions), plus <strong>Custom</strong> colors typed as hex codes.
+</li>
+<li><strong>Preview color vision:</strong> see the map as it may look with red-blind, green-blind or blue-blind vision, or in grayscale. On screen only.
+</li>
+<li>Notes warn when custom colors may be hard to tell apart, including for people with color blindness.
+</li>
+<li>Guide: <a href="#choose-the-colors">Choose the colors</a> and <a href="#check-colors-for-color-blindness">Check colors for color blindness</a>, plus quick-reference rows and two Glossary entries.
+</li>
+</ul>
 <p><strong>0.6.0 (2026-12-02)</strong></p>
 <ul>
 <li><strong>Compare two years</strong> (One statistic tab): map the change between two years as change per year, absolute change or % change. A country with no value for a chosen year uses its nearest year within ± a set number of years (default 2), and stripes mark where that happened.

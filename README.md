@@ -22,7 +22,10 @@ Open `world-dashboard.html` in a browser. It needs an internet connection; no in
 | Past years | "As of" a chosen year, with a 20-year look-back, not "exact year only" | Matches the Latest rule and the Combine/Advanced year rule; exact-year maps leave large gaps for survey data. The list's "reported" count shows how many countries have that exact year |
 | Comparing years | Nearest year within ±2 (adjustable 0–5), change per year by default, two-sided colors around 0 | Exact years only leave large gaps for survey data; dividing by each country's actual gap keeps countries comparable when the nearby years differ |
 | Showing old data | Diagonal stripes: solid for latest or 1 year behind, sparse stripes for 2–4 years, dense stripes for 5+ years | Fading lightened colors and was confused with low values (v0.1.0) |
-| Color | Single-hue blue, light to dark (dataviz reference palette) | Shows magnitude; reversed in dark mode |
+| Color | Single-hue blue, light to dark (dataviz reference palette) by default | Shows magnitude; reversed in dark mode |
+| Other color sets | Viridis and Cividis (one-sided); Purple–orange and Teal–brown (two-sided, ColorBrewer PuOr and BrBG) with each arm's shades picked at matched CIELAB lightness (30, 47, 66, 85) | Readable with color-vision differences; matched arms make equal distances from the middle look equally strong, as in Blue–red |
+| Custom colors | Hex codes, blended in CIELAB, used exactly as typed in both themes and in exports; warnings, not blocks | Brand colors must stay exact; CIELAB keeps lightness steps even. Warnings: lightness gap < 40 (one-sided) or < 30 from the middle (two-sided), ends closer than 25 (CIE76) under simulated protanopia/deuteranopia, any shade within 8 of the No data gray, grayish middle for opposite hues |
+| Color-vision preview | SVG feColorMatrix filters on the map and legend, Machado, Oliveira & Fernandes (2009) matrices at severity 1.0 in linear RGB; grayscale by luminance | Shows the worst case; screen only, so exports and links are never affected |
 | Somaliland | Shaded with Somalia | World Bank reports Somalia as one economy |
 | Jersey and Guernsey | Shown as the Channel Islands | World Bank reporting unit |
 | Taiwan, Western Sahara, Northern Cyprus | No data | Not reported separately by the World Bank |
@@ -37,6 +40,13 @@ Boundaries are illustrative and do not imply any position on disputed territory.
 - i18n-iso-countries@7.11.3 (to convert map country codes to World Bank codes)
 
 ## Changelog
+
+### v0.7.0 (2026-12-10)
+- "Color set" menu: Blue (default, unchanged), Viridis / Purple–orange, Cividis / Teal–brown, and Custom; labels follow One-sided / Two-sided
+- Custom colors: Low, High (and Middle for two-sided) as hex codes (3 or 6 digits) with a color picker beside each; invalid codes are flagged and ignored
+- Notes for custom colors: small lightness gap, ends alike under simulated red-green color blindness, shades close to the No data gray, grayish middle between opposite hues
+- "Preview color vision": protanopia, deuteranopia, tritanopia, grayscale, applied to the map and legend on screen only, with a note while on; simulation strips under the custom boxes
+- Links (`colors`, `lo`, `mid`, `hi`), the CSV "Map colors" row and an image footer line (non-default colors) record the colors
 
 ### v0.6.0 (2026-12-02)
 - "Compare two years" on the One statistic tab: From year / To year, "Nearest within ± years" (0–5, default 2), and Measure (change per year, absolute change, % change)

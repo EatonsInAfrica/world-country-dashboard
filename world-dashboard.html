@@ -185,10 +185,33 @@
   .stale { color: var(--ink-2); }
   .filled { color: var(--ink-2); font-style: italic; }
   #status { font-size: 12px; }
+  /* Custom colors and the color-vision preview */
+  .custopt[hidden] { display: none; }
+  .custrow { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+  .cust { display: inline-flex; align-items: center; gap: 5px; }
+  .cust[hidden] { display: none; }
+  .cust input[type=color] { width: 30px; height: 30px; padding: 0; border: 1px solid var(--axis); border-radius: 4px; background: var(--surface); cursor: pointer; }
+  .cust input[type=text] { width: 84px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .cust input[type=text].bad { border-color: var(--err-ink); outline: 1px solid var(--err-ink); }
+  .cvdstrips { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 11px; color: var(--ink-2); }
+  .cvdstrips span { display: inline-flex; align-items: center; gap: 5px; }
+  .cvdstrips i { display: inline-block; width: 64px; height: 10px; border-radius: 2px; }
+  #map.cvd-protan, #legend.cvd-protan { filter: url(#cvd-protan); }
+  #map.cvd-deutan, #legend.cvd-deutan { filter: url(#cvd-deutan); }
+  #map.cvd-tritan, #legend.cvd-tritan { filter: url(#cvd-tritan); }
+  #map.cvd-gray, #legend.cvd-gray { filter: url(#cvd-gray); }
   a { color: var(--accent-ink); }
 </style>
 </head>
 <body>
+<!-- Color-vision preview filters (screen only). Matrices: Machado, Oliveira & Fernandes (2009), severity 1.0 (full dichromacy),
+     applied in linear RGB (color-interpolation-filters). Grayscale keeps luminance only. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <filter id="cvd-protan" color-interpolation-filters="linearRGB"><feColorMatrix type="matrix" values="0.152286 1.052583 -0.204868 0 0  0.114503 0.786281 0.099216 0 0  -0.003882 -0.048116 1.051998 0 0  0 0 0 1 0"/></filter>
+  <filter id="cvd-deutan" color-interpolation-filters="linearRGB"><feColorMatrix type="matrix" values="0.367322 0.860646 -0.227968 0 0  0.280085 0.672501 0.047413 0 0  -0.011820 0.042940 0.968881 0 0  0 0 0 1 0"/></filter>
+  <filter id="cvd-tritan" color-interpolation-filters="linearRGB"><feColorMatrix type="matrix" values="1.255528 -0.076749 -0.178779 0 0  -0.078411 0.930809 0.147602 0 0  0.004733 0.691367 0.303900 0 0  0 0 0 1 0"/></filter>
+  <filter id="cvd-gray" color-interpolation-filters="linearRGB"><feColorMatrix type="saturate" values="0"/></filter>
+</svg>
 <header class="appbar">
   <div class="inner">
     <div>
@@ -320,6 +343,24 @@
       </div>
       <div class="field divopt" hidden><label for="center">Middle value</label><input type="number" id="center" value="0" step="any" style="width:100px"></div>
       <div class="field divopt" hidden><label for="limit">Range ± (blank = auto)</label><input type="number" id="limit" step="any" min="0" style="width:120px"></div>
+      <div class="field"><label for="colorSet">Color set</label>
+        <select id="colorSet" style="width:auto" title="Ready-made sets are chosen to stay readable for people with color-vision differences. Custom: type your own colors."></select></div>
+      <div class="field custopt" hidden><span class="lbl">Custom colors (hex, such as #1f77b4)</span>
+        <div class="custrow">
+          <span class="cust" id="custLo"><span class="lbl">Low</span><input type="color" aria-label="Low color: picker"><input type="text" aria-label="Low color: hex code" maxlength="7" spellcheck="false"></span>
+          <span class="cust" id="custMid"><span class="lbl">Middle</span><input type="color" aria-label="Middle color: picker"><input type="text" aria-label="Middle color: hex code" maxlength="7" spellcheck="false"></span>
+          <span class="cust" id="custHi"><span class="lbl">High</span><input type="color" aria-label="High color: picker"><input type="text" aria-label="High color: hex code" maxlength="7" spellcheck="false"></span>
+        </div>
+        <div class="cvdstrips" id="cvdStrips" aria-label="How these colors may look with color-vision differences"></div>
+      </div>
+      <div class="field"><label for="cvd" title="Shows the map and legend as they may look with a color-vision difference (simulated, full strength). Only on this screen: never in downloads or links.">Preview color vision</label>
+        <select id="cvd" style="width:auto">
+          <option value="off">Normal (no preview)</option>
+          <option value="protan">Red-blind (protanopia)</option>
+          <option value="deutan">Green-blind (deuteranopia)</option>
+          <option value="tritan">Blue-blind (tritanopia)</option>
+          <option value="gray">No color (grayscale)</option>
+        </select></div>
       <div class="field"><span class="lbl">Scale</span>
         <div class="seg" id="scale"><button data-v="linear" aria-pressed="true">Linear</button><button data-v="log" aria-pressed="false">Log</button><button data-v="rank" aria-pressed="false">Rank</button></div>
       </div>
@@ -445,6 +486,80 @@ const RAMP = ['#cce3fd','#9dc8f7','#6aabf1','#338ced','#2370cd','#1757ac','#0e3d
 const DIV_LIGHT = ['#0e3d7e','#1757ac','#338ced','#9dc8f7','#efefef','#f6b3ae','#ec4647','#9e2325','#7a1416'];
 const DIV_DARK  = ['#cce3fd','#6aabf1','#2370cd','#1f5296','#383838','#8f3133','#c93537','#f07a77','#fbd0cd'];
 
+// ---------- Color sets ----------
+// Ready-made sets: Blue (the dataviz reference colors above), and two sets built to stay readable with color-vision
+// differences: viridis and cividis (one-sided), each paired with a ColorBrewer diverging set (two-sided).
+// One-sided: low = light, high = dark. Two-sided: low side cool, high side warm, gray middle (as in Blue–red).
+const sample = (f, n) => d3.range(n).map(i => d3.color(f(i / (n - 1))).formatHex());
+// Dark screens: each arm runs from a dark shade beside the middle to a light shade at the end (as DIV_DARK does).
+const darkArms = s => { const m = (s.length - 1) / 2; return [...s.slice(0, m).reverse(), '#383838', ...s.slice(m + 1).reverse()]; };
+// Two-sided: each arm's four shades are picked from the ColorBrewer scale at matched CIELAB lightness (30, 47, 66, 85,
+// end -> middle), so the same distance from the middle looks equally strong on both sides, as in Blue–red.
+// (Purple–orange: the orange arm stops at 34, the darkest it goes.) Checked 2026-12-10 with the simulation below:
+// ends stay distinct for red-blind / green-blind viewers (color difference 82/83 Purple–orange, 33/39 Teal–brown).
+function matchedDiv(f) {
+  const at = (a, b, target) => { const up = d3.lab(f(a)).l < d3.lab(f(b)).l;
+    for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if ((d3.lab(f(m)).l < target) === up) a = m; else b = m; }
+    return d3.color(f((a + b) / 2)).formatHex(); };
+  const T = [30, 47, 66, 85];
+  return [...T.map(L => at(0, 0.5, L)), '#efefef', ...[...T].reverse().map(L => at(1, 0.5, L))];
+}
+const PRESETS = {
+  blue:    { one: 'Blue (default)', two: 'Blue–red (default)', seq: RAMP, div: DIV_LIGHT, divDark: DIV_DARK },
+  viridis: { one: 'Viridis: yellow–purple', two: 'Purple–orange', seq: sample(t => d3.interpolateViridis(1 - t), 7), div: matchedDiv(d3.interpolatePuOr) },
+  cividis: { one: 'Cividis: yellow–blue', two: 'Teal–brown', seq: sample(t => d3.interpolateCividis(1 - t), 7), div: matchedDiv(t => d3.interpolateBrBG(1 - t)) },
+};
+for (const p of Object.values(PRESETS)) p.divDark ||= darkArms(p.div);
+const CUSTOM_DEFAULT = { lo: '#cce3fd', mid: '#efefef', hi: '#0e3d7e' };
+const normHex = s => { const m = String(s || '').trim().replace(/^#/, '').toLowerCase();
+  if (/^[0-9a-f]{6}$/.test(m)) return '#' + m; if (/^[0-9a-f]{3}$/.test(m)) return '#' + [...m].map(c => c + c).join(''); return null; };
+// Custom colors are used exactly as typed (screen in either theme, and exports), blended in CIELAB so the fade
+// changes evenly in lightness instead of passing through muddy in-between colors.
+function colorStops(kind, dark) {
+  if (state.colors === 'custom') { const c = state.cust; return kind === 'div' ? [c.lo, c.mid, c.hi] : [c.lo, c.hi]; }
+  const p = PRESETS[state.colors] || PRESETS.blue;
+  return kind === 'div' ? (dark ? p.divDark : p.div) : (dark ? [...p.seq].reverse() : p.seq);
+}
+function colorInterp(kind, dark) {
+  const s = colorStops(kind, dark);
+  return state.colors === 'custom' ? d3.piecewise(d3.interpolateLab, s) : d3.interpolateRgbBasis(s);
+}
+// Color-vision simulation for the swatch strips and the checks (same matrices as the on-screen preview filters).
+const CVD = {
+  protan: [0.152286, 1.052583, -0.204868, 0.114503, 0.786281, 0.099216, -0.003882, -0.048116, 1.051998],
+  deutan: [0.367322, 0.860646, -0.227968, 0.280085, 0.672501, 0.047413, -0.011820, 0.042940, 0.968881],
+  tritan: [1.255528, -0.076749, -0.178779, -0.078411, 0.930809, 0.147602, 0.004733, 0.691367, 0.303900],
+};
+const toLin = c => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+const toSrgb = c => 255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+function simulate(color, type) {
+  const c = d3.rgb(color), l = [c.r, c.g, c.b].map(toLin);
+  if (type === 'gray') { const y = toSrgb(0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]); return d3.rgb(y, y, y).formatHex(); }
+  const m = CVD[type], o = [0, 1, 2].map(i => toSrgb(Math.max(0, Math.min(1, m[3 * i] * l[0] + m[3 * i + 1] * l[1] + m[3 * i + 2] * l[2]))));
+  return d3.rgb(...o).formatHex();
+}
+const dE = (a, b) => { const x = d3.lab(a), y = d3.lab(b); return Math.hypot(x.l - y.l, x.a - y.a, x.b - y.b); }; // CIE76
+// Warnings for custom colors: the checks that matter for readability, including for people with color-vision differences.
+function customColorNotes(kind, nodata, notes) {
+  if (state.colors !== 'custom') return;
+  const c = state.cust, L = x => d3.lab(x).l, gap = (a, b) => Math.round(Math.abs(L(a) - L(b)));
+  if (kind === 'seq' && gap(c.lo, c.hi) < 40)
+    notes.push({ cls: 'warn', text: `Custom colors: the low and high colors differ by only ${gap(c.lo, c.hi)} in lightness (out of 100; 40 or more is safer). People with color-vision differences rely mostly on light versus dark, so the map may look nearly flat to them. Make one end lighter.` });
+  if (kind === 'div') {
+    const weak = [['low', c.lo], ['high', c.hi]].filter(([, x]) => gap(x, c.mid) < 30).map(([n]) => n);
+    if (weak.length) notes.push({ cls: 'warn', text: `Custom colors: the ${weak.join(' and ')} color${weak.length > 1 ? 's are' : ' is'} close in lightness to the middle color (30 or more is safer), so values near and far from the middle may look alike.` });
+    const alike = ['protan', 'deutan'].filter(t => dE(simulate(c.lo, t), simulate(c.hi, t)) < 25);
+    if (alike.length) notes.push({ cls: 'warn', text: `Custom colors: the low and high colors may look alike to people with red-green color blindness, so the two sides of the middle can't be told apart. Try "Preview color vision", or make one end clearly lighter than the other.` });
+  }
+  if (kind === 'seq') {
+    const ip = colorInterp('seq', false), near = d3.range(0, 1.001, 0.05).some(t => dE(ip(t), nodata) < 8);
+    // Opposite hues (yellow and navy, orange and blue): the even-lightness blend passes close to gray halfway.
+    if (Math.min(d3.lch(c.lo).c, d3.lch(c.hi).c) > 25 && d3.lch(ip(0.5)).c < 12)
+      notes.push({ cls: 'info', text: 'Custom colors: these two colors are near-opposite hues, so the middle of the range is grayish. That keeps the lightness steps even, but if you would rather avoid it, choose two shades of one color, or a ready-made set.' });
+    if (near) notes.push({ cls: 'warn', text: 'Custom colors: part of the color range is close to the gray used for "No data", so some countries may look as if they have no data.' });
+  }
+}
+
 const OPS = { div: { sym: '÷', f: (a,b) => b === 0 ? NaN : a / b }, mul: { sym: '×', f: (a,b) => a * b },
               sub: { sym: '−', f: (a,b) => a - b }, add: { sym: '+', f: (a,b) => a + b } };
 
@@ -467,7 +582,8 @@ const state = { indicators: [], byId: new Map(), countries: {}, features: [], vi
                 ...DEFAULTS, center: 0, limit: null, outK: 3, out: null, show: '', sortK: 'value', sortDir: -1, combo: { a: null, b: null }, tab: 'single',
                 year: null /* null = Latest; a number = "as of" that year */, years: null /* year list for the current view */,
                 // Compare two years: "year" is then the later year (To) and cmp.from the earlier one. One statistic only.
-                cmp: { on: false, from: null, tol: 2, measure: 'rate', saved: null } };
+                cmp: { on: false, from: null, tol: 2, measure: 'rate', saved: null },
+                colors: 'blue' /* a PRESETS key or 'custom' */, cust: { ...CUSTOM_DEFAULT }, cvd: 'off' /* preview only, never saved */ };
 const CMP_TOL = 2, CMP_TOL_MAX = 5;
 const MEASURES = { rate: 'Change per year', abs: 'Absolute change', pct: '% change' };
 const $ = id => document.getElementById(id);
@@ -1157,7 +1273,7 @@ function buildScale(rows, notes) {
   const dark = isDark(), v = state.view;
   const ext = zs => zs.length ? [Math.min(...zs), Math.max(...zs)] : [0, 1];
   const lin = (a, b) => z => b > a ? (z - a) / (b - a) : 0.5;
-  const seqInterp = d3.interpolateRgbBasis(dark ? [...RAMP].reverse() : RAMP);
+  const seqInterp = colorInterp('seq', dark);
   if (state.mode === 'year') {
     const [a, b] = ext(rows.map(r => r.year));
     return { kind: 'seq', zOf: r => r.year, t: lin(a, b), interp: seqInterp, title: 'Data year (darker = more recent)',
@@ -1186,7 +1302,7 @@ function buildScale(rows, notes) {
     if (!vals.some(x => x < c) || !vals.some(x => x > c)) notes.push({ cls: 'warn', text: `All values are on one side of the middle value (${fmt(c)}). Check the middle value, or use one-sided colors.` });
     const tDiv = z => Math.max(0, Math.min(1, 0.5 + (z - c) / (2 * L)));
     return { kind: 'div', zOf: r => r.value, t: tDiv, bar: [tDiv(lo), tDiv(hi)],
-             interp: d3.interpolateRgbBasis(dark ? DIV_DARK : DIV_LIGHT),
+             interp: colorInterp('div', dark),
              title: `${v.unit || 'Value'} · middle = ${fmt(c)}${state.limit > 0 ? `, range ±${fmt(L)}` : ''}`,
              ticks: [[lo, (clipLo && lo === c - L ? '≤ ' : '') + fmt(lo)], [c, fmt(c)], [hi, (clipHi && hi === c + L ? '≥ ' : '') + fmt(hi)]],
              // A change's "Fell / Rose" labels are only true around 0.
@@ -1263,6 +1379,8 @@ function render() {
 
   const sc = buildScale(rows, notes);
   state.out = computeOutliers(rows, notes);
+  customColorNotes(sc.kind, css('--nodata'), notes);
+  if (state.cvd !== 'off') notes.push({ cls: 'info', text: `Previewing: ${$('cvd').selectedOptions[0].text}. A simulation of the strongest form; most people with a color-vision difference see somewhat more color than this. On this screen only: downloads and links use the normal colors.` });
   $('warnings').innerHTML = notes.map(n => `<div class="${n.cls}">${esc(n.text)}` +
     (n.actions || []).map(([v, label]) => ` <button class="btn ghost" data-scale="${v}" type="button">${esc(label)}</button>`).join('') +
     (n.goto ? ` <button class="btn ghost" data-goto="${n.goto[0]}" type="button">${esc(n.goto[1])}</button>` : '') + `</div>`).join('');
@@ -1385,6 +1503,8 @@ function settingsParams() {
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(DEFAULTS)) if (state[k] !== v && !(k === 'outScope' && state.outliers !== 'on')) p.set(k, state[k]);
   if (state.pal === 'div') { if (state.centerSet) p.set('center', state.center); if (state.limit) p.set('range', state.limit); }
+  if (state.colors !== 'blue') p.set('colors', state.colors);
+  if (state.colors === 'custom') { p.set('lo', state.cust.lo.slice(1)); if (twoSided()) p.set('mid', state.cust.mid.slice(1)); p.set('hi', state.cust.hi.slice(1)); }
   if (state.outliers === 'on' && state.outK !== 3) p.set('k', state.outK);
   if (state.show) p.set('show', state.show);
   if (state.year != null) p.set('year', state.year);
@@ -1416,6 +1536,10 @@ function applySettings(p) {
   if (p.has('center')) { state.center = parseFloat(p.get('center')) || 0; $('center').value = state.center; state.centerSet = true; }
   else if (p.get('pal') === 'div') { state.center = 0; $('center').value = 0; state.centerSet = true; } // links made before 0.4.2
   if (p.has('range')) { const v = parseFloat(p.get('range')); state.limit = v > 0 ? v : null; $('limit').value = state.limit ?? ''; }
+  const cs = p.get('colors');
+  if (PRESETS[cs] || cs === 'custom') state.colors = cs;
+  for (const k of ['lo', 'mid', 'hi']) { const h = normHex(p.get(k)); if (h) { state.cust[k] = h; state.custTouched = true; } }
+  syncColorUI();
   if (p.has('k')) { const v = parseFloat(p.get('k')); if (v > 0) { state.outK = v; $('outK').value = v; } }
   const sort = p.get('sort')?.split('.');
   if (sort?.length === 2) { state.sortK = sort[0]; state.sortDir = sort[1] === 'asc' ? 1 : -1; }
@@ -1583,12 +1707,60 @@ $('browseBtn').onclick = () => { const open = $('browse').hidden; $('browse').hi
 function setSeg(key, val) { state[key] = val; $(key).querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === val)); if (key === 'pal' || key === 'outliers' || key === 'mode') syncDivOpts(); }
 function syncDivOpts() {
   document.querySelectorAll('.divopt').forEach(el => el.hidden = state.pal !== 'div');
+  syncColorUI();
   document.querySelectorAll('.outopt').forEach(el => el.hidden = state.outliers !== 'on');
   // Scale has no effect with Color by: Data year or with Two-sided colors: grey it out and say why on hover.
   const why = state.mode === 'year' ? 'Not used with Color by: Data year (colors show the year of each value)'
             : state.pal === 'div' ? 'Not used with Two-sided colors (they always use a linear scale around the middle value)' : '';
   $('scale').querySelectorAll('button').forEach(x => { x.setAttribute('aria-disabled', why ? 'true' : 'false'); x.title = why; });
 }
+// ---------- Color set, custom colors, color-vision preview ----------
+const twoSided = () => state.pal === 'div' && state.mode !== 'year';
+const CUST_IDS = [['custLo', 'lo'], ['custMid', 'mid'], ['custHi', 'hi']];
+function syncColorUI() {
+  const sel = $('colorSet'), two = twoSided();
+  sel.innerHTML = Object.entries(PRESETS).map(([k, p]) => `<option value="${k}">${esc(two ? p.two : p.one)}</option>`).join('') + '<option value="custom">Custom…</option>';
+  sel.value = state.colors;
+  document.querySelector('.custopt').hidden = state.colors !== 'custom';
+  $('custMid').hidden = !two;
+  for (const [id, k] of CUST_IDS) {
+    const [pick, txt] = $(id).querySelectorAll('input');
+    pick.value = state.cust[k];
+    if (document.activeElement !== txt) { txt.value = state.cust[k]; txt.classList.remove('bad'); }
+  }
+  if (state.colors === 'custom') {
+    const ip = colorInterp(two ? 'div' : 'seq', false), stops = d3.range(0, 1.001, 0.125).map(ip);
+    $('cvdStrips').innerHTML = [['As typed', null], ['Red-blind', 'protan'], ['Green-blind', 'deutan'], ['Blue-blind', 'tritan'], ['No color', 'gray']]
+      .map(([label, t]) => `<span><i style="background:linear-gradient(to right,${stops.map(c => t ? simulate(c, t) : d3.color(c).formatHex()).join(',')})"></i>${label}</span>`).join('');
+  }
+  for (const id of ['map', 'legend']) { const el = $(id); el.className = el.className.replace(/\bcvd-\w+/g, '').trim(); if (state.cvd !== 'off') el.classList.add('cvd-' + state.cvd); }
+}
+const colorsText = () => {
+  const two = twoSided();
+  if (state.colors === 'custom') { const c = state.cust; return `Custom: low ${c.lo}${two ? `, middle ${c.mid}` : ''}, high ${c.hi} (blended in CIELAB)`; }
+  const p = PRESETS[state.colors] || PRESETS.blue; return two ? p.two : p.one;
+};
+$('colorSet').addEventListener('change', e => {
+  const v = e.target.value;
+  // First switch to Custom: start from the light-theme ends of the set being left, so there is something sensible to edit.
+  if (v === 'custom' && !state.custTouched) {
+    const p = PRESETS[state.colors] || PRESETS.blue;
+    state.cust = { lo: p.seq[0], hi: p.seq[p.seq.length - 1], mid: p.div[(p.div.length - 1) / 2] };
+    if (twoSided()) { state.cust.lo = p.div[0]; state.cust.hi = p.div[p.div.length - 1]; }
+  }
+  state.colors = v; syncColorUI(); if (state.view) render();
+});
+for (const [id, k] of CUST_IDS) {
+  const [pick, txt] = $(id).querySelectorAll('input');
+  pick.addEventListener('input', () => { state.cust[k] = pick.value.toLowerCase(); state.custTouched = true; txt.value = state.cust[k]; txt.classList.remove('bad'); syncColorUI(); if (state.view) render(); });
+  txt.addEventListener('input', () => {
+    const h = normHex(txt.value); txt.classList.toggle('bad', !h);
+    if (h && h !== state.cust[k]) { state.cust[k] = h; state.custTouched = true; syncColorUI(); if (state.view) render(); }
+  });
+  txt.addEventListener('change', () => { txt.value = state.cust[k]; txt.classList.remove('bad'); }); // leaving the box: show the color in use
+}
+$('cvd').addEventListener('change', e => { state.cvd = e.target.value; syncColorUI(); if (state.view) render(); });
+syncColorUI();
 $('outK').addEventListener('input', e => { const v = parseFloat(e.target.value); if (v > 0) { state.outK = v; if (state.view) render(); } });
 for (const key of ['mode', 'scale', 'hatch', 'pal', 'outliers', 'outScope']) {
   $(key).addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.getAttribute('aria-disabled') === 'true') return;
@@ -1628,6 +1800,7 @@ $('resetBtn').onclick = () => {
   for (const [k, v] of Object.entries(DEFAULTS)) setSeg(k, v);
   state.center = 0; state.limit = null; $('center').value = 0; $('limit').value = ''; state.centerSet = false;
   state.outK = 3; $('outK').value = 3; state.show = ''; fillShowSel(); state.year = null; renderYearSel();
+  state.colors = 'blue'; state.cust = { ...CUSTOM_DEFAULT }; state.custTouched = false; state.cvd = 'off'; $('cvd').value = 'off'; syncColorUI();
   state.sortK = 'value'; state.sortDir = -1;
   state.comboLive = false; setSlot('a', null); setSlot('b', null); $('op').value = 'div'; $('mult').value = '1'; updateFormula();
   resetAdv();
@@ -1663,6 +1836,7 @@ function buildCompareCSV(now) {
     ['Downloaded', localStamp(now)],
     ['Countries included', `${selName}${state.show ? ' (World Bank region)' : ''}`],
     ['Outlier flags', out ? `robust z > ${state.outK} from the ${state.outScope === 'region' ? 'World Bank region' : (state.show ? 'shown countries' : 'world')} median change, ${out.useLog ? 'log scale' : 'raw values'}` : 'off'],
+    ['Map colors', colorsText()],
     ['Dashboard view (to reopen: paste this after world-dashboard.html in the browser address)', '#' + location.hash.slice(1)],
     ...((state.notes || []).map(n => [state.show ? 'Note (whole calculation, all countries)' : 'Note', n.text])),
   ];
@@ -1702,6 +1876,7 @@ function buildCSV(now) {
     ['Downloaded', localStamp(now)],
     ['Countries included', `${selName}${state.show ? ' (World Bank region)' : ''}`],
     ['Outlier flags', out ? `robust z > ${state.outK} from the ${state.outScope === 'region' ? 'World Bank region' : (state.show ? 'shown countries' : 'world')} median, ${out.useLog ? 'log scale' : 'raw values'}` : 'off'],
+    ['Map colors', colorsText()],
     ['Dashboard view (to reopen: paste this after world-dashboard.html in the browser address)', '#' + location.hash.slice(1)],
     ...((state.notes || []).map(n => [state.show ? 'Note (whole calculation, all countries)' : 'Note', n.text])),
   ];
@@ -1847,6 +2022,7 @@ function buildExportSVG(now) {
       `World Bank data last updated ${v.lastupdated || 'unknown'} · ${v.cmp ? `change from ${v.cmp.from} to ${v.cmp.to}` : state.year == null ? `latest year shown ${state.maxYear ?? '—'}` : `as of ${state.year} (values from ${winText(yearWindow(state.year))})`} · image made ${when}.`,
       `Year rule: ${v.yearRule}.${state.year == null ? '' : ' Values are the World Bank\'s current figures for those years, which may differ from figures published at the time.'}`,
       ...((state.notes || []).map(n => 'Note: ' + n.text)),
+      ...(state.colors === 'blue' ? [] : [`Colors: ${colorsText()}.`]),
       'Map: Natural Earth 1:50m. Boundaries are illustrative and do not imply any position on disputed territory.',
     ];
     parts.push(`<line x1="${EXP_PAD}" x2="${EXP_W - EXP_PAD}" y1="${y}" y2="${y}" stroke="#e7e7e7"/>`); y += 4;
