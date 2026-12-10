@@ -21,6 +21,8 @@ Open `world-dashboard.html` in a browser. It needs an internet connection; no in
 |---|---|---|
 | Past years | "As of" a chosen year, with a 20-year look-back, not "exact year only" | Matches the Latest rule and the Combine/Advanced year rule; exact-year maps leave large gaps for survey data. The list's "reported" count shows how many countries have that exact year |
 | Comparing years | Nearest year within ±2 (adjustable 0–5), change per year by default, two-sided colors around 0 | Exact years only leave large gaps for survey data; dividing by each country's actual gap keeps countries comparable when the nearby years differ |
+| Steps scale | 2–12 bands (default 7); breaks by equal counts (quantiles, default), equal ranges, or rounded (width 1, 2, 2.5 or 5 × 10^k, widened until N bands cover the data); equal and rounded ignore the outer 2% when Linear would; a value on a boundary goes to the higher band | Classed maps are easier to read in print and to describe; quantiles suit the very uneven WDI data; the 2% rule matches Linear |
+| Two-sided steps | No band straddles the middle value: even N = N/2 bands per side; odd N = gray center band centered on the middle (equal counts: about 1/N of countries, those nearest the middle; a hair's width if they all sit exactly on it); equal counts split each side separately; colors by distance from the middle, symmetric | A band that mixes "below" and "above" would hide the very distinction two-sided colors exist to show |
 | Showing old data | Diagonal stripes: solid for latest or 1 year behind, sparse stripes for 2–4 years, dense stripes for 5+ years | Fading lightened colors and was confused with low values (v0.1.0) |
 | Color | Single-hue blue, light to dark (dataviz reference palette) by default | Shows magnitude; reversed in dark mode |
 | Other color sets | Viridis and Cividis (one-sided); Purple–orange and Teal–brown (two-sided, ColorBrewer PuOr and BrBG) with each arm's shades picked at matched CIELAB lightness (30, 47, 66, 85) | Readable with color-vision differences; matched arms make equal distances from the middle look equally strong, as in Blue–red |
@@ -40,6 +42,12 @@ Boundaries are illustrative and do not imply any position on disputed territory.
 - i18n-iso-countries@7.11.3 (to convert map country codes to World Bank codes)
 
 ## Changelog
+
+### v0.8.0 (2026-12-10)
+- Scale → Steps with "Steps" (2–12, default 7) and "Breaks" (Equal counts / Equal ranges / Rounded); with Two-sided colors only Steps is offered
+- Legend: one equal-width box per band with boundary labels (overlap rule as in v0.7.1), on screen and in exports
+- Notes: fewer bands than asked (shared values), empty bands (equal and rounded), more than 9 steps
+- Links (`scale=steps`, `steps`, `breaks`), CSV `color_step` column plus "Color steps" and "Step boundaries" rows, image subtitle "Color steps: …"
 
 ### v0.7.1 (2026-12-10)
 - Legend numbers no longer overlap: the two ends are placed first, then other numbers only where they fit (widths measured, 5 px apart). A skipped number keeps its tick mark; a two-sided middle value is also in the legend title. Applies on screen and in SVG/PNG exports

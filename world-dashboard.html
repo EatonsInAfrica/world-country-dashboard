@@ -186,7 +186,7 @@
   .filled { color: var(--ink-2); font-style: italic; }
   #status { font-size: 12px; }
   /* Custom colors and the color-vision preview */
-  .custopt[hidden] { display: none; }
+  .custopt[hidden], .stepopt[hidden] { display: none; }
   .custrow { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
   .cust { display: inline-flex; align-items: center; gap: 5px; }
   .cust[hidden] { display: none; }
@@ -362,7 +362,12 @@
           <option value="gray">No color (grayscale)</option>
         </select></div>
       <div class="field"><span class="lbl">Scale</span>
-        <div class="seg" id="scale"><button data-v="linear" aria-pressed="true">Linear</button><button data-v="log" aria-pressed="false">Log</button><button data-v="rank" aria-pressed="false">Rank</button></div>
+        <div class="seg" id="scale"><button data-v="linear" aria-pressed="true">Linear</button><button data-v="log" aria-pressed="false">Log</button><button data-v="rank" aria-pressed="false">Rank</button><button data-v="steps" aria-pressed="false" title="Group countries into a set number of color bands">Steps</button></div>
+      </div>
+      <div class="field stepopt" hidden><label for="steps" title="How many color bands (2–12). Beyond about 9, neighboring shades are hard to tell apart.">Steps</label>
+        <input type="number" id="steps" value="7" min="2" max="12" step="1" style="width:70px"></div>
+      <div class="field stepopt" hidden><span class="lbl">Breaks</span>
+        <div class="seg" id="breaks"><button data-v="quantile" aria-pressed="true" title="Each band holds about the same number of countries (quantiles)">Equal counts</button><button data-v="equal" aria-pressed="false" title="Each band covers the same span of values">Equal ranges</button><button data-v="nice" aria-pressed="false" title="Equal ranges with boundaries at tidy round numbers">Rounded</button></div>
       </div>
       <div class="field"><span class="lbl">Stripe old data</span>
         <div class="seg" id="hatch"><button data-v="on" aria-pressed="true">On</button><button data-v="off" aria-pressed="false">Off</button></div>
@@ -575,7 +580,9 @@ const SHAPE_NOTES = {
   'W. Sahara': 'Not reported separately by the World Bank.'
 };
 
-const DEFAULTS = { mode: 'value', scale: 'linear', hatch: 'on', pal: 'seq', outliers: 'off', outScope: 'world' };
+const DEFAULTS = { mode: 'value', scale: 'linear', hatch: 'on', pal: 'seq', outliers: 'off', outScope: 'world', breaks: 'quantile' };
+const STEPS_DEFAULT = 7, STEPS_MIN = 2, STEPS_MAX = 12;
+const BREAKS = { quantile: 'equal counts', equal: 'equal ranges', nice: 'rounded ranges' };
 const OUT_MIN_GROUP = 8;   // regions with fewer countries than this are not assessed in "Its region" mode
 const MAD_SCALE = 1.4826;  // makes MAD comparable to a standard deviation for normally distributed data
 const state = { indicators: [], byId: new Map(), countries: {}, features: [], view: null, rows: [], byIso: new Map(),
@@ -583,7 +590,7 @@ const state = { indicators: [], byId: new Map(), countries: {}, features: [], vi
                 year: null /* null = Latest; a number = "as of" that year */, years: null /* year list for the current view */,
                 // Compare two years: "year" is then the later year (To) and cmp.from the earlier one. One statistic only.
                 cmp: { on: false, from: null, tol: 2, measure: 'rate', saved: null },
-                colors: 'blue' /* a PRESETS key or 'custom' */, cust: { ...CUSTOM_DEFAULT }, cvd: 'off' /* preview only, never saved */ };
+                steps: STEPS_DEFAULT, colors: 'blue' /* a PRESETS key or 'custom' */, cust: { ...CUSTOM_DEFAULT }, cvd: 'off' /* preview only, never saved */ };
 const CMP_TOL = 2, CMP_TOL_MAX = 5;
 const MEASURES = { rate: 'Change per year', abs: 'Absolute change', pct: '% change' };
 const $ = id => document.getElementById(id);
@@ -1269,6 +1276,78 @@ function fmt(v) {
 }
 
 // ---------- Color scale ----------
+// ---------- Steps: countries grouped into N color bands ----------
+// Breaks: equal counts (quantiles), equal ranges, or equal ranges at tidy round numbers (1, 2, 2.5, 5 × 10^k).
+// Two-sided: no band straddles the middle value. Even N: N/2 bands on each side. Odd N: a gray center band
+// centered on the middle value. Equal counts then splits the countries on each side into equal-sized groups.
+// Colors: one-sided bands are spread from the lightest to the darkest color; two-sided bands get stronger with
+// distance from the middle, equally on both sides (a side with fewer distinct values stops short of the end color).
+const NICE = [1, 2, 2.5, 5, 10];
+const niceAbove = (w, strict) => { const p = 10 ** Math.floor(Math.log10(w)); return NICE.find(n => strict ? n * p > w * (1 + 1e-9) : n * p >= w * (1 - 1e-9)) * p; };
+const uniq = e => e.filter((x, i) => i === 0 || x > e[i - 1]);
+function quantileEdges(sorted, k) { return sorted.length ? uniq(d3.range(k + 1).map(i => d3.quantileSorted(sorted, i / k))) : []; }
+function stepScale(vals, notes, kind, c, L, interp) {
+  const N = state.steps, sv = [...vals].sort((x, y) => x - y), min = sv[0], max = sv[sv.length - 1];
+  const kindName = BREAKS[state.breaks];
+  let bands = []; // { lo, hi, t } in increasing order; values are assigned by their position among the edges
+  const tOf = (side, j, k, odd) => side === 0 ? 0.5 : 0.5 + side * 0.5 * (odd ? j / k : (k > 1 ? (j - 0.5) / (k - 0.5) : 1));
+  if (kind === 'seq') {
+    let E;
+    if (state.breaks === 'quantile') E = quantileEdges(sv, N);
+    else {
+      let a = min, b = max;
+      // Equal ranges: ignore the top and bottom 2% when a few extremes would squash everyone into one band (as Linear does).
+      const r = robustRange(sv);
+      if (r && (b - a) > 2 * (r[1] - r[0])) [a, b] = r;
+      if (state.breaks === 'equal') E = d3.range(N + 1).map(i => a + (b - a) * i / N);
+      else {
+        let w = niceAbove(Math.max((b - a) / N, 1e-12)), s0 = Math.floor(a / w) * w;
+        while (s0 + N * w < b * (1 - 1e-12) - 1e-12) { w = niceAbove(w, true); s0 = Math.floor(a / w) * w; }
+        E = d3.range(N + 1).map(i => +(s0 + i * w).toPrecision(12));
+      }
+    }
+    const n = E.length - 1;
+    bands = d3.range(Math.max(n, 1)).map(i => ({ lo: E[i], hi: E[Math.min(i + 1, E.length - 1)], t: n > 1 ? i / (n - 1) : 0.5 }));
+  } else {
+    const odd = N % 2 === 1, k = Math.floor(N / 2);
+    if (state.breaks === 'quantile') {
+      // Odd N: the center band holds about 1/N of the countries, those nearest the middle. If they all sit exactly on
+      // the middle value, give the band a hair's width so they land in it.
+      let d = odd ? d3.quantileSorted(sv.map(x => Math.abs(x - c)).sort((x, y) => x - y), 1 / N) : 0;
+      if (odd && !(d > 0)) d = Math.abs(c) * 1e-9 || 1e-12;
+      const below = sv.filter(x => x < c - d), above = sv.filter(x => x > c + d);
+      const Eb = below.length ? quantileEdges(below, k) : [], Ea = above.length ? quantileEdges(above, k) : [];
+      if (Eb.length) Eb[Eb.length - 1] = c - d; // the band nearest the middle reaches the middle (or the center band)
+      if (Ea.length) Ea[0] = c + d;
+      for (let i = 0; i < Eb.length - 1; i++) bands.push({ lo: Eb[i], hi: Eb[i + 1], t: tOf(-1, Eb.length - 1 - i, k, odd) });
+      if (odd) bands.push({ lo: c - d, hi: c + d, t: 0.5 });
+      for (let i = 0; i < Ea.length - 1; i++) bands.push({ lo: Ea[i], hi: Ea[i + 1], t: tOf(1, i + 1, k, odd) });
+      bands = bands.filter(b => b.hi > b.lo || (odd && b.t === 0.5));
+    } else {
+      const w = state.breaks === 'equal' ? 2 * L / N : niceAbove(2 * L / N);
+      bands = d3.range(N).map(i => {
+        const lo = +(c + w * (i - N / 2)).toPrecision(12), hi = +(c + w * (i + 1 - N / 2)).toPrecision(12);
+        const side = odd && i === k ? 0 : (i < N / 2 ? -1 : 1), j = side < 0 ? (odd ? k - i : k - i) : (odd ? i - k : i - k + 1);
+        return { lo, hi, t: tOf(side, j, k, odd) };
+      });
+    }
+  }
+  if (!bands.length) bands = [{ lo: min, hi: max, t: 0.5 }];
+  const inner = bands.slice(1).map(b => b.lo);
+  const idx = z => d3.bisectRight(inner, z);
+  // Labels at the band boundaries; the end labels say "≤ / ≥" when some values lie beyond the ends.
+  const E = [bands[0].lo, ...bands.map(b => b.hi)];
+  const labels = E.map(fmt);
+  if (min < E[0]) labels[0] = '≤ ' + labels[0];
+  if (max > E[E.length - 1]) labels[labels.length - 1] = '≥ ' + labels[labels.length - 1];
+  const counts = bands.map(() => 0); for (const x of sv) counts[idx(x)]++;
+  if (bands.length < N) notes.push({ cls: 'info', text: `Steps: only ${bands.length} of ${N} bands could be made, because many countries share the same values${kind === 'div' ? ' or one side of the middle has few countries' : ''}.` });
+  else { const empty = counts.filter(x => !x).length; if (empty && state.breaks !== 'quantile') notes.push({ cls: 'info', text: `Steps: ${empty} of ${N} bands have no countries. ${kind === 'seq' ? 'Equal counts spreads countries evenly across the bands.' : ''}`.trim() }); }
+  if (N > 9) notes.push({ cls: 'info', text: `${N} steps: beyond about 9, neighboring shades are hard to tell apart, especially in print or for people with color-vision differences.` });
+  return { t: z => bands[idx(z)].t, steps: { colors: bands.map(b => interp(b.t)), labels, bands, counts }, bandOf: z => { const i = idx(z), b = bands[i]; return `${i + 1} of ${bands.length}: ${fmt(b.lo)} to ${fmt(b.hi)}`; },
+           desc: `${bands.length} steps, ${kindName}` };
+}
+
 function buildScale(rows, notes) {
   const dark = isDark(), v = state.view;
   const ext = zs => zs.length ? [Math.min(...zs), Math.max(...zs)] : [0, 1];
@@ -1301,12 +1380,22 @@ function buildScale(rows, notes) {
     if (!(state.limit > 0) && vals.length) { lo = Math.min(c, Math.max(lo, Math.min(...vals))); hi = Math.max(c, Math.min(hi, Math.max(...vals))); }
     if (!vals.some(x => x < c) || !vals.some(x => x > c)) notes.push({ cls: 'warn', text: `All values are on one side of the middle value (${fmt(c)}). Check the middle value, or use one-sided colors.` });
     const tDiv = z => Math.max(0, Math.min(1, 0.5 + (z - c) / (2 * L)));
+    const ends = { lo: (v.cmp && c !== 0 ? '' : v.lo) || `Below ${fmt(c)}`, hi: (v.cmp && c !== 0 ? '' : v.hi) || `Above ${fmt(c)}` };
+    if (state.scale === 'steps' && vals.length) {
+      const st = stepScale(vals, notes, 'div', c, L, colorInterp('div', dark));
+      return { kind: 'div', zOf: r => r.value, interp: colorInterp('div', dark), ...st, ...ends,
+               title: `${v.unit || 'Value'} · middle = ${fmt(c)}${state.limit > 0 ? `, range ±${fmt(L)}` : ''} · ${st.desc}` };
+    }
     return { kind: 'div', zOf: r => r.value, t: tDiv, bar: [tDiv(lo), tDiv(hi)],
              interp: colorInterp('div', dark),
              title: `${v.unit || 'Value'} · middle = ${fmt(c)}${state.limit > 0 ? `, range ±${fmt(L)}` : ''}`,
              ticks: [[lo, (clipLo && lo === c - L ? '≤ ' : '') + fmt(lo)], [c, fmt(c)], [hi, (clipHi && hi === c + L ? '≥ ' : '') + fmt(hi)]],
              // A change's "Fell / Rose" labels are only true around 0.
              lo: (v.cmp && c !== 0 ? '' : v.lo) || `Below ${fmt(c)}`, hi: (v.cmp && c !== 0 ? '' : v.hi) || `Above ${fmt(c)}` };
+  }
+  if (state.scale === 'steps' && rows.length) {
+    const st = stepScale(rows.map(r => r.value), notes, 'seq', 0, 0, seqInterp);
+    return { kind: 'seq', zOf: r => r.value, interp: seqInterp, ...st, title: `${v.unit || 'Value'} · ${st.desc}` };
   }
   if (state.scale === 'log') {
     const dropped = rows.filter(r => !(r.value > 0)).length;
@@ -1481,6 +1570,14 @@ function renderLegend(sc, rows, useHatch, nodata, ndOutline) {
   box.append('div').text(sc.title);
   if (sc.kind === 'div') box.append('div').attr('class', 'ends').html(`<span>← ${esc(sc.lo)}</span><span>${esc(sc.hi)} →</span>`);
   const s = box.append('svg').attr('width', bw).attr('height', bh + 22);
+  if (sc.steps) { // equal-width boxes, one per band, with the band boundaries labeled
+    const n = sc.steps.colors.length, bx = bw / n;
+    sc.steps.colors.forEach((col, i) => s.append('rect').attr('x', i * bx).attr('width', bx + (i < n - 1 ? 0.5 : 0)).attr('height', bh).attr('fill', col));
+    legendTicks(sc.steps.labels.map((l, i) => [i / n, l]), z => z, bw).forEach(({ x, label, anchor, show }) => {
+      s.append('line').attr('x1', x).attr('x2', x).attr('y1', 0).attr('y2', bh + 4).attr('stroke', css('--axis')).attr('stroke-width', 0.75);
+      if (show) s.append('text').attr('x', x).attr('y', bh + 16).attr('text-anchor', anchor).text(label);
+    });
+  } else {
   const gid = 'grad-' + Date.now();
   const grad = s.append('defs').append('linearGradient').attr('id', gid);
   const [b0, b1] = sc.bar || [0, 1], pos = z => b1 > b0 ? (sc.t(z) - b0) / (b1 - b0) : 0.5;
@@ -1490,6 +1587,7 @@ function renderLegend(sc, rows, useHatch, nodata, ndOutline) {
     s.append('line').attr('x1', x).attr('x2', x).attr('y1', bh).attr('y2', bh + 4).attr('stroke', css('--axis'));
     if (show) s.append('text').attr('x', x).attr('y', bh + 16).attr('text-anchor', anchor).text(label);
   });
+  }
   const age = d3.select(L).append('div');
   const ndSwatch = parent => { const sp = parent.append('span'); const sv = sp.append('svg').attr('width', 36).attr('height', 18);
     sv.append('rect').attr('x', .5).attr('y', .5).attr('width', 35).attr('height', 17).attr('rx', 2).attr('fill', nodata).attr('stroke', ndOutline ? css('--axis') : 'none');
@@ -1515,7 +1613,8 @@ function renderLegend(sc, rows, useHatch, nodata, ndOutline) {
 // ---------- Address (URL) state: the view, plus every display setting that differs from the default ----------
 function settingsParams() {
   const p = new URLSearchParams();
-  for (const [k, v] of Object.entries(DEFAULTS)) if (state[k] !== v && !(k === 'outScope' && state.outliers !== 'on')) p.set(k, state[k]);
+  for (const [k, v] of Object.entries(DEFAULTS)) if (state[k] !== v && !(k === 'outScope' && state.outliers !== 'on') && !(k === 'breaks' && state.scale !== 'steps')) p.set(k, state[k]);
+  if (state.scale === 'steps' && state.steps !== STEPS_DEFAULT) p.set('steps', state.steps);
   if (state.pal === 'div') { if (state.centerSet) p.set('center', state.center); if (state.limit) p.set('range', state.limit); }
   if (state.colors !== 'blue') p.set('colors', state.colors);
   if (state.colors === 'custom') { p.set('lo', state.cust.lo.slice(1)); if (twoSided()) p.set('mid', state.cust.mid.slice(1)); p.set('hi', state.cust.hi.slice(1)); }
@@ -1550,6 +1649,7 @@ function applySettings(p) {
   if (p.has('center')) { state.center = parseFloat(p.get('center')) || 0; $('center').value = state.center; state.centerSet = true; }
   else if (p.get('pal') === 'div') { state.center = 0; $('center').value = 0; state.centerSet = true; } // links made before 0.4.2
   if (p.has('range')) { const v = parseFloat(p.get('range')); state.limit = v > 0 ? v : null; $('limit').value = state.limit ?? ''; }
+  const ns = parseInt(p.get('steps'), 10); if (ns >= STEPS_MIN && ns <= STEPS_MAX) { state.steps = ns; $('steps').value = ns; }
   const cs = p.get('colors');
   if (PRESETS[cs] || cs === 'custom') state.colors = cs;
   for (const k of ['lo', 'mid', 'hi']) { const h = normHex(p.get(k)); if (h) { state.cust[k] = h; state.custTouched = true; } }
@@ -1718,15 +1818,21 @@ $('browseBtn').onclick = () => { const open = $('browse').hidden; $('browse').hi
   if (open) $('browse').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
 // ---------- Toggles & reset ----------
-function setSeg(key, val) { state[key] = val; $(key).querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === val)); if (key === 'pal' || key === 'outliers' || key === 'mode') syncDivOpts(); }
+function setSeg(key, val) { state[key] = val; $(key).querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === val)); if (key === 'pal' || key === 'outliers' || key === 'mode' || key === 'scale') syncDivOpts(); }
 function syncDivOpts() {
   document.querySelectorAll('.divopt').forEach(el => el.hidden = state.pal !== 'div');
   syncColorUI();
   document.querySelectorAll('.outopt').forEach(el => el.hidden = state.outliers !== 'on');
-  // Scale has no effect with Color by: Data year or with Two-sided colors: grey it out and say why on hover.
-  const why = state.mode === 'year' ? 'Not used with Color by: Data year (colors show the year of each value)'
-            : state.pal === 'div' ? 'Not used with Two-sided colors (they always use a linear scale around the middle value)' : '';
-  $('scale').querySelectorAll('button').forEach(x => { x.setAttribute('aria-disabled', why ? 'true' : 'false'); x.title = why; });
+  // Scale has no effect with Color by: Data year; with Two-sided colors only Steps applies (otherwise a linear scale
+  // around the middle value). Grey out what doesn't apply and say why on hover.
+  const TITLES = { steps: 'Group countries into a set number of color bands' };
+  $('scale').querySelectorAll('button').forEach(x => {
+    const why = state.mode === 'year' ? 'Not used with Color by: Data year (colors show the year of each value)'
+              : state.pal === 'div' && x.dataset.v !== 'steps' ? 'Not used with Two-sided colors (they use a linear scale around the middle value, or Steps)' : '';
+    x.setAttribute('aria-disabled', why ? 'true' : 'false'); x.title = why || TITLES[x.dataset.v] || '';
+  });
+  // A Log or Rank choice left over from One-sided colors shows as Linear while Two-sided is on.
+  document.querySelectorAll('.stepopt').forEach(el => el.hidden = !(state.scale === 'steps' && state.mode !== 'year'));
 }
 // ---------- Color set, custom colors, color-vision preview ----------
 const twoSided = () => state.pal === 'div' && state.mode !== 'year';
@@ -1775,8 +1881,12 @@ for (const [id, k] of CUST_IDS) {
 }
 $('cvd').addEventListener('change', e => { state.cvd = e.target.value; syncColorUI(); if (state.view) render(); });
 syncColorUI();
+$('steps').addEventListener('change', e => {
+  const v = Math.round(parseFloat(e.target.value)), n = isFinite(v) ? Math.max(STEPS_MIN, Math.min(STEPS_MAX, v)) : STEPS_DEFAULT;
+  e.target.value = n; if (n !== state.steps) { state.steps = n; if (state.view) render(); }
+});
 $('outK').addEventListener('input', e => { const v = parseFloat(e.target.value); if (v > 0) { state.outK = v; if (state.view) render(); } });
-for (const key of ['mode', 'scale', 'hatch', 'pal', 'outliers', 'outScope']) {
+for (const key of ['mode', 'scale', 'hatch', 'pal', 'outliers', 'outScope', 'breaks']) {
   $(key).addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.getAttribute('aria-disabled') === 'true') return;
     setSeg(key, b.dataset.v);
     if (state.view) render(); });
@@ -1814,6 +1924,7 @@ $('resetBtn').onclick = () => {
   for (const [k, v] of Object.entries(DEFAULTS)) setSeg(k, v);
   state.center = 0; state.limit = null; $('center').value = 0; $('limit').value = ''; state.centerSet = false;
   state.outK = 3; $('outK').value = 3; state.show = ''; fillShowSel(); state.year = null; renderYearSel();
+  state.steps = STEPS_DEFAULT; $('steps').value = STEPS_DEFAULT;
   state.colors = 'blue'; state.cust = { ...CUSTOM_DEFAULT }; state.custTouched = false; state.cvd = 'off'; $('cvd').value = 'off'; syncColorUI();
   state.sortK = 'value'; state.sortDir = -1;
   state.comboLive = false; setSlot('a', null); setSlot('b', null); $('op').value = 'div'; $('mult').value = '1'; updateFormula();
@@ -1831,7 +1942,10 @@ function csvCell(v) {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 // Comparing two years: both values and years, the gap, all three measures, and the matching rule.
+// With Steps, a color_step column names each country's band, e.g. "3 of 7: 1.2M to 5M".
+const stepColFn = () => { const sc = state.lastRender?.sc; return sc?.steps ? r => sc.bandOf(sc.zOf(r)) : null; };
 function buildCompareCSV(now) {
+  const stepCol = stepColFn();
   const v = state.view, c = v.cmp, out = state.out, rows = state.visRows || state.rows;
   const wbRegion = iso => state.countries[iso]?.region || '';
   const selName = state.show ? (regionOptions().find(([k]) => k === state.show)?.[1] || state.show) : 'All countries';
@@ -1851,25 +1965,27 @@ function buildCompareCSV(now) {
     ['Countries included', `${selName}${state.show ? ' (World Bank region)' : ''}`],
     ['Outlier flags', out ? `robust z > ${state.outK} from the ${state.outScope === 'region' ? 'World Bank region' : (state.show ? 'shown countries' : 'world')} median change, ${out.useLog ? 'log scale' : 'raw values'}` : 'off'],
     ['Map colors', colorsText()],
+    ...(state.lastRender?.sc?.steps ? [['Color steps', state.lastRender.sc.desc], ['Step boundaries', state.lastRender.sc.steps.labels.join(' | ')]] : []),
     ['Dashboard view (to reopen: paste this after world-dashboard.html in the browser address)', '#' + location.hash.slice(1)],
     ...((state.notes || []).map(n => [state.show ? 'Note (whole calculation, all countries)' : 'Note', n.text])),
   ];
   const head = ['country', 'iso3', 'world_bank_region', `value_earlier`, 'year_earlier', 'value_later', 'year_later', 'years_apart',
-                'change_per_year', 'absolute_change', 'percent_change', `years_moved_from_${c.from}_${c.to}`, 'status', 'outlier_robust_z', 'outlier_direction'];
+                'change_per_year', 'absolute_change', 'percent_change', `years_moved_from_${c.from}_${c.to}`, 'status', 'outlier_robust_z', 'outlier_direction', ...(stepCol ? ['color_step'] : [])];
   const body = [...rows].sort((a, b) => a.name.localeCompare(b.name)).map(r => {
     const o = out?.flags.get(r.iso3);
     return [r.name, r.iso3, wbRegion(r.iso3), r.v1, r.y1, r.v2, r.y2, r.span, r.rate, r.abs, r.pct ?? '', r.lag, 'value',
-            o ? +o.z.toFixed(3) : '', o ? (o.z > 0 ? 'high' : 'low') : ''];
+            o ? +o.z.toFixed(3) : '', o ? (o.z > 0 ? 'high' : 'low') : '', ...(stepCol ? [stepCol(r)] : [])];
   });
   const missing = Object.keys(state.countries).filter(id => inSel(id) && !state.byIso.has(id))
     .sort((a, b) => state.countries[a].name.localeCompare(state.countries[b].name))
-    .map(id => [state.countries[id].name, id, wbRegion(id), '', '', '', '', '', '', '', '', '', state.excluded?.get(id) || 'no data', '', '']);
+    .map(id => [state.countries[id].name, id, wbRegion(id), '', '', '', '', '', '', '', '', '', state.excluded?.get(id) || 'no data', '', '', ...(stepCol ? [''] : [])]);
   const lines = [...meta, [], head, ...body, ...missing].map(r => r.map(csvCell).join(','));
   return new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
 }
 function buildCSV(now) {
   const v = state.view;
   if (v.cmp) return buildCompareCSV(now);
+  const stepCol = stepColFn();
   const letters = v.letters || [], out = state.out, rows = state.visRows || state.rows;
   const wbRegion = iso => state.countries[iso]?.region || '';
   const selName = state.show ? (regionOptions().find(([k]) => k === state.show)?.[1] || state.show) : 'All countries';
@@ -1891,22 +2007,23 @@ function buildCSV(now) {
     ['Countries included', `${selName}${state.show ? ' (World Bank region)' : ''}`],
     ['Outlier flags', out ? `robust z > ${state.outK} from the ${state.outScope === 'region' ? 'World Bank region' : (state.show ? 'shown countries' : 'world')} median, ${out.useLog ? 'log scale' : 'raw values'}` : 'off'],
     ['Map colors', colorsText()],
+    ...(state.lastRender?.sc?.steps ? [['Color steps', state.lastRender.sc.desc], ['Step boundaries', state.lastRender.sc.steps.labels.join(' | ')]] : []),
     ['Dashboard view (to reopen: paste this after world-dashboard.html in the browser address)', '#' + location.hash.slice(1)],
     ...((state.notes || []).map(n => [state.show ? 'Note (whole calculation, all countries)' : 'Note', n.text])),
   ];
   const head = ['country', 'iso3', 'world_bank_region', 'value', 'year', state.year == null ? 'years_behind_latest' : `years_behind_${state.year}`, 'status',
                 ...letters.flatMap(L => { const id = v.slots?.find(x => x.L === L)?.id || v.letterIds?.[L];
-                                          return v.slots ? [`${L} = ${id}`, `${L}_blank_treated_as_0`] : [`${L} = ${id}`]; }), 'outlier_robust_z', 'outlier_direction'];
+                                          return v.slots ? [`${L} = ${id}`, `${L}_blank_treated_as_0`] : [`${L} = ${id}`]; }), 'outlier_robust_z', 'outlier_direction', ...(stepCol ? ['color_step'] : [])];
   const body = [...rows].sort((a, b) => a.name.localeCompare(b.name)).map(r => {
     const o = out?.flags.get(r.iso3);
     return [r.name, r.iso3, wbRegion(r.iso3), r.value, r.year, r.lag, 'value',
             ...letters.flatMap(L => v.slots ? [r.vals[L], r.filled?.includes(L) ? 'yes' : ''] : [r.vals[L]]),
-            o ? +o.z.toFixed(3) : '', o ? (o.z > 0 ? 'high' : 'low') : ''];
+            o ? +o.z.toFixed(3) : '', o ? (o.z > 0 ? 'high' : 'low') : '', ...(stepCol ? [stepCol(r)] : [])];
   });
   const missing = Object.keys(state.countries).filter(id => inSel(id) && !state.byIso.has(id))
     .sort((a, b) => state.countries[a].name.localeCompare(state.countries[b].name))
     .map(id => [state.countries[id].name, id, wbRegion(id), '', '', '',
-                state.excluded?.has(id) ? 'hidden by filter' : 'no data', ...letters.flatMap(() => v.slots ? ['', ''] : ['']), '', '']);
+                state.excluded?.has(id) ? 'hidden by filter' : 'no data', ...letters.flatMap(() => v.slots ? ['', ''] : ['']), '', '', ...(stepCol ? [''] : [])]);
   const lines = [...meta, [], head, ...body, ...missing].map(r => r.map(csvCell).join(','));
   // UTF-8 byte-order mark so Excel shows accented names (Côte d'Ivoire, São Tomé) correctly.
   return new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
@@ -1974,6 +2091,7 @@ function buildExportSVG(now) {
     const sub = [v.code];
     if (selName) sub.push(`Showing ${selName} only (World Bank region)`);
     if (sc.kind === 'div') sub.push(`Two-sided colors around ${fmt(state.center)}`);
+    if (sc.steps) sub.push(`Color steps: ${sc.desc}`);
     for (const s of sub) for (const line of wrapText(s, mapW, 12)) { y += 17; parts.push(T(EXP_PAD, y, line, 12, { fill: ink2 })); }
     y += 12;
 
@@ -1997,6 +2115,15 @@ function buildExportSVG(now) {
     const bw = 360, lx = EXP_PAD; let ly = y;
     parts.push(T(lx, ly + 12, sc.title, 12, { fill: ink2 })); ly += 22;
     if (sc.kind === 'div') { parts.push(T(lx, ly + 11, '← ' + sc.lo, 12, { weight: 600 }), T(lx + bw, ly + 11, sc.hi + ' →', 12, { weight: 600, anchor: 'end' })); ly += 18; }
+    if (sc.steps) {
+      const n = sc.steps.colors.length, bx = bw / n;
+      sc.steps.colors.forEach((col, i) => parts.push(`<rect x="${lx + i * bx}" y="${ly}" width="${bx + (i < n - 1 ? 0.5 : 0)}" height="12" fill="${col}"/>`));
+      for (const t of legendTicks(sc.steps.labels.map((l, i) => [i / n, l]), z => z, bw)) {
+        const x = lx + t.x;
+        parts.push(`<line x1="${x}" x2="${x}" y1="${ly}" y2="${ly + 16}" stroke="${axis}" stroke-width="0.75"/>`);
+        if (t.show) parts.push(T(x, ly + 29, t.label, 11, { fill: ink2, anchor: t.anchor }));
+      }
+    } else {
     const [b0, b1] = sc.bar || [0, 1], pos = z => b1 > b0 ? (sc.t(z) - b0) / (b1 - b0) : 0.5;
     parts.push(`<defs><linearGradient id="expgrad">${d3.range(0, 1.001, 0.0625).map(o => `<stop offset="${o}" stop-color="${sc.interp(b0 + o * (b1 - b0))}"/>`).join('')}</linearGradient></defs>`);
     parts.push(`<rect x="${lx}" y="${ly}" width="${bw}" height="12" rx="2" fill="url(#expgrad)"/>`);
@@ -2004,6 +2131,7 @@ function buildExportSVG(now) {
       const x = lx + t.x;
       parts.push(`<line x1="${x}" x2="${x}" y1="${ly + 12}" y2="${ly + 16}" stroke="${axis}"/>`);
       if (t.show) parts.push(T(x, ly + 29, t.label, 11, { fill: ink2, anchor: t.anchor }));
+    }
     }
     const leftBottom = ly + 36;
     let rx = lx + bw + 50, ry = y; const rMax = EXP_W - EXP_PAD;

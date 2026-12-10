@@ -146,7 +146,7 @@
 <tr><td><strong>Colors: One-sided / Two-sided</strong></td><td><em>One-sided</em> is light to dark, for "how much". <em>Two-sided</em> uses one color below a <strong>middle value</strong>, gray at the middle and another color above (blue and red unless you change the color set), for questions with a natural midpoint such as 0 growth or 50%. See below.</td></tr>
 <tr><td><strong>Color set</strong></td><td>Which colors to use: <em>Blue</em> (the default), two other ready-made sets, or <em>Custom</em> for your own colors, such as an organization's colors. See <a href="#choose-the-colors">Choose the colors</a>.</td></tr>
 <tr><td><strong>Preview color vision</strong></td><td>Shows the map as it may look to someone with color blindness. On screen only. See <a href="#check-colors-for-color-blindness">Check colors for color blindness</a>.</td></tr>
-<tr><td><strong>Scale: Linear / Log / Rank</strong></td><td><em>Linear</em> is the default. <em>Log</em> helps when a few huge countries make everyone else look the same, as with population or GDP. <em>Rank</em> colors by position (1st, 2nd, …) and ignores the size of the gaps. When a statistic is very uneven, a note offers <strong>Switch to Rank</strong>, and <strong>Switch to Log</strong> too if every value is above zero. <strong>The Scale buttons are greyed out with Two-sided colors and with Color by: Data year</strong>, because those use their own scale. Hover over them to see why.</td></tr>
+<tr><td><strong>Scale: Linear / Log / Rank / Steps</strong></td><td><em>Linear</em> is the default. <em>Log</em> helps when a few huge countries make everyone else look the same, as with population or GDP. <em>Rank</em> colors by position (1st, 2nd, …) and ignores the size of the gaps. <em>Steps</em> groups countries into a set number of color bands; see <a href="#group-countries-into-steps">Group countries into steps</a>. When a statistic is very uneven, a note offers <strong>Switch to Rank</strong>, and <strong>Switch to Log</strong> too if every value is above zero. <strong>With Two-sided colors, only Steps can be chosen; with Color by: Data year, no Scale button applies</strong>, because those use their own scale. Hover over a greyed-out button to see why.</td></tr>
 <tr><td><strong>Stripe old data: On / Off</strong></td><td>Leave it on. Turn it off only for a cleaner picture once you have checked the data years.</td></tr>
 </tbody></table></div>
 <p><strong>Using Two-sided colors:</strong></p>
@@ -167,6 +167,33 @@
 <li><strong>On the Log scale,</strong> countries with zero or negative values can't be placed, so they are drawn gray, the same as no data. A note says how many there are. Switch to Linear or Rank to see them.
 </li>
 </ul>
+<h3 id="group-countries-into-steps">Group countries into steps</h3>
+<p><strong>Scale → Steps</strong> colors countries in a set number of bands instead of a smooth fade, so each country is clearly in one band. It's useful for slides and print, and when readers need to say which group a country is in.</p>
+<ul>
+<li><strong>Steps:</strong> how many bands, from 2 to 12. The default is 7. Beyond about 9, neighboring shades become hard to tell apart, and a note says so.
+</li>
+<li><strong>Breaks:</strong> how the band boundaries are chosen.
+</li>
+</ul>
+<div class="tablewrap"><table>
+<thead><tr><th>Breaks</th><th>What it does</th><th>Use it when</th></tr></thead>
+<tbody>
+<tr><td><strong>Equal counts</strong> (default)</td><td>Each band holds about the same number of countries (quantiles).</td><td>The data is uneven, as with population or GDP. Every band gets used, but the bands can cover very different spans of values.</td></tr>
+<tr><td><strong>Equal ranges</strong></td><td>Each band covers the same span of values.</td><td>The numbers themselves matter more than the ranking, and the data is fairly even. With uneven data, most countries land in one or two bands, and a note counts the empty ones.</td></tr>
+<tr><td><strong>Rounded</strong></td><td>Equal ranges, with boundaries at tidy numbers such as 0, 50M, 100M.</td><td>You want a legend that is easy to read aloud or quote. The top band may extend beyond the highest value.</td></tr>
+</tbody></table></div>
+<p>The legend changes to one box per band, with the boundaries labeled. A country exactly on a boundary goes into the higher band. As with <em>Linear</em>, Equal ranges and Rounded ignore the top and bottom 2% when a few extreme countries would squash everyone else into one band; the end labels then show "≤" or "≥". With Two-sided colors they span the <strong>Range ±</strong> instead (automatic unless you type one).</p>
+<p><strong>With Two-sided colors</strong>, no band straddles the middle value:</p>
+<ul>
+<li><strong>An even number of steps</strong> puts half the bands below the middle and half above.
+</li>
+<li><strong>An odd number</strong> adds a gray center band, centered on the middle value. With Equal counts, it holds about one band's share of the countries, those nearest the middle.
+</li>
+<li>Bands grow stronger with distance from the middle, equally on both sides. With Equal counts, each side is split into equal-sized groups separately, so a side with few countries has narrow bands, and one with very few distinct values may stop short of the end color.
+</li>
+</ul>
+<p><strong>If many countries share the same value</strong> (for example, many zeros), Equal counts may make fewer bands than you asked for. A note says how many it could make.</p>
+<p>The CSV gets a <strong>color_step</strong> column naming each country's band (for example <code>3 of 7: 1.2M to 5M</code>), plus <em>Color steps</em> and <em>Step boundaries</em> rows at the top. Images say <em>Color steps: 7 steps, equal counts</em> under the title.</p>
 <h3 id="choose-the-colors">Choose the colors</h3>
 <p><strong>Color set</strong> offers three ready-made sets and <em>Custom</em>. Its labels change with <strong>Colors: One-sided / Two-sided</strong>:</p>
 <div class="tablewrap"><table>
@@ -579,6 +606,7 @@
 <tr><td>See how old the data is</td><td><strong>Color by → Data year</strong>, or look for stripes</td></tr>
 <tr><td>Compare countries fairly when sizes differ hugely</td><td><strong>Scale → Log</strong> or <strong>Rank</strong> (One-sided colors only)</td></tr>
 <tr><td>Show above/below a target</td><td><strong>Colors → Two-sided</strong>, then set <strong>Middle value</strong></td></tr>
+<tr><td>Group countries into a few clear bands</td><td><strong>Scale → Steps</strong>, then set <strong>Steps</strong> and <strong>Breaks</strong></td></tr>
 <tr><td>Use my organization's colors</td><td><strong>Color set → Custom…</strong>, then type the hex codes</td></tr>
 <tr><td>Check the map works for color-blind readers</td><td><strong>Preview color vision</strong> → each option in turn</td></tr>
 <tr><td>Focus on one region</td><td><strong>Show</strong></td></tr>
@@ -624,11 +652,15 @@
 </li>
 <li><strong>Preset:</strong> a ready-made formula and color setting in the Advanced tab.
 </li>
+<li><strong>Quantile:</strong> a value that splits countries into equal-sized groups when sorted. The median is the 2-group quantile. <em>Equal counts</em> steps use quantiles as band boundaries.
+</li>
 <li><strong>Rank scale:</strong> colors by position in the sorted list (lowest to highest) and ignores the size of the gaps.
 </li>
 <li><strong>Reported / shown (Year list):</strong> <em>reported</em> is how many countries have a value for that exact year; <em>shown</em> is how many appear on the map, including older values within 20 years.
 </li>
 <li><strong>Robust z:</strong> how far a country is from the median, measured in "typical distances". The typical distance is based on the <strong>MAD</strong> (median absolute deviation: the median of how far each country is from the median), scaled by 1.4826 so it is comparable to a standard deviation. Unlike an average, a few extreme countries can't stretch it.
+</li>
+<li><strong>Steps (stepped or classed colors):</strong> colors in a fixed number of bands, each country taking its band's color, instead of a smooth fade.
 </li>
 <li><strong>SVG:</strong> a vector image. It stays sharp at any size and can be edited in PowerPoint, Illustrator or Inkscape.
 </li>
@@ -642,6 +674,15 @@
 <hr>
 <h2 id="whats-new">What's new</h2>
 <p>The newest version is first.</p>
+<p><strong>0.8.0 (2026-12-10)</strong></p>
+<ul>
+<li><strong>Scale → Steps:</strong> color countries in 2 to 12 bands (default 7), with boundaries by equal counts, equal ranges or rounded numbers. It works with One-sided and Two-sided colors; two-sided bands never straddle the middle value.
+</li>
+<li>The CSV gets a <strong>color_step</strong> column, and images and the CSV record the step settings.
+</li>
+<li>Guide: <a href="#group-countries-into-steps">Group countries into steps</a>, plus a quick-reference row and two Glossary entries.
+</li>
+</ul>
 <p><strong>0.7.1 (2026-12-10)</strong></p>
 <ul>
 <li>Legend numbers no longer overlap, on screen or in images. Where two would collide, one is left out; its tick mark stays.
