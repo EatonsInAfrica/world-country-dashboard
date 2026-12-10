@@ -1458,6 +1458,21 @@ function renderOutBox() {
 $('outBox').addEventListener('mouseover', e => { const tr = e.target.closest('tr[data-iso]'); flagSel.classed('hl', f => !!tr && f.iso3 === tr.dataset.iso); });
 $('outBox').addEventListener('mouseleave', () => flagSel.classed('hl', false));
 
+// Legend numbers: the two ends are placed first, then the others only where they don't overlap a number already
+// placed (width measured at 11px). A skipped number keeps its tick mark; a two-sided middle value is also in the title.
+let measureCtx;
+const textW = t => { measureCtx ||= document.createElement('canvas').getContext('2d'); measureCtx.font = `11px ${EXP_FONT}`; return measureCtx.measureText(String(t)).width; };
+function legendTicks(ticks, pos, bw, gap = 5) {
+  const out = ticks.map(([z, label]) => {
+    const x = pos(z) * bw, anchor = x < 15 ? 'start' : x > bw - 15 ? 'end' : 'middle', w = textW(label);
+    const x0 = anchor === 'start' ? x : anchor === 'end' ? x - w : x - w / 2;
+    return { x, label, anchor, x0, x1: x0 + w, show: false };
+  });
+  const order = out.length > 2 ? [0, out.length - 1, ...out.slice(1, -1).map((_, i) => i + 1)] : out.map((_, i) => i);
+  const placed = [];
+  for (const i of order) { const t = out[i]; if (placed.every(p => t.x1 + gap <= p.x0 || t.x0 >= p.x1 + gap)) { t.show = true; placed.push(t); } }
+  return out;
+}
 const noDataLabel = () => !state.excluded?.size ? 'No data' : state.view?.cmp ? 'No data / no values near both years' : 'No data / hidden by filter';
 function renderLegend(sc, rows, useHatch, nodata, ndOutline) {
   const L = $('legend'); L.innerHTML = '';
@@ -1471,10 +1486,9 @@ function renderLegend(sc, rows, useHatch, nodata, ndOutline) {
   const [b0, b1] = sc.bar || [0, 1], pos = z => b1 > b0 ? (sc.t(z) - b0) / (b1 - b0) : 0.5;
   d3.range(0, 1.001, 0.0625).forEach(o => grad.append('stop').attr('offset', o).attr('stop-color', sc.interp(b0 + o * (b1 - b0))));
   s.append('rect').attr('width', bw).attr('height', bh).attr('rx', 2).attr('fill', `url(#${gid})`);
-  sc.ticks.forEach(([z, label]) => {
-    const x = pos(z) * bw;
+  legendTicks(sc.ticks, pos, bw).forEach(({ x, label, anchor, show }) => {
     s.append('line').attr('x1', x).attr('x2', x).attr('y1', bh).attr('y2', bh + 4).attr('stroke', css('--axis'));
-    s.append('text').attr('x', x).attr('y', bh + 16).attr('text-anchor', x < 15 ? 'start' : x > bw - 15 ? 'end' : 'middle').text(label);
+    if (show) s.append('text').attr('x', x).attr('y', bh + 16).attr('text-anchor', anchor).text(label);
   });
   const age = d3.select(L).append('div');
   const ndSwatch = parent => { const sp = parent.append('span'); const sv = sp.append('svg').attr('width', 36).attr('height', 18);
@@ -1986,10 +2000,10 @@ function buildExportSVG(now) {
     const [b0, b1] = sc.bar || [0, 1], pos = z => b1 > b0 ? (sc.t(z) - b0) / (b1 - b0) : 0.5;
     parts.push(`<defs><linearGradient id="expgrad">${d3.range(0, 1.001, 0.0625).map(o => `<stop offset="${o}" stop-color="${sc.interp(b0 + o * (b1 - b0))}"/>`).join('')}</linearGradient></defs>`);
     parts.push(`<rect x="${lx}" y="${ly}" width="${bw}" height="12" rx="2" fill="url(#expgrad)"/>`);
-    for (const [z, label] of sc.ticks) {
-      const x = lx + pos(z) * bw;
-      parts.push(`<line x1="${x}" x2="${x}" y1="${ly + 12}" y2="${ly + 16}" stroke="${axis}"/>`,
-                 T(x, ly + 29, label, 11, { fill: ink2, anchor: x < lx + 15 ? 'start' : x > lx + bw - 15 ? 'end' : 'middle' }));
+    for (const t of legendTicks(sc.ticks, pos, bw)) {
+      const x = lx + t.x;
+      parts.push(`<line x1="${x}" x2="${x}" y1="${ly + 12}" y2="${ly + 16}" stroke="${axis}"/>`);
+      if (t.show) parts.push(T(x, ly + 29, t.label, 11, { fill: ink2, anchor: t.anchor }));
     }
     const leftBottom = ly + 36;
     let rx = lx + bw + 50, ry = y; const rMax = EXP_W - EXP_PAD;

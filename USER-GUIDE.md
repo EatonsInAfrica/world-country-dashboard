@@ -450,6 +450,9 @@ These were built while developing the dashboard. Each one includes what to watch
 
 The newest version is first.
 
+**0.7.1 (2026-12-10)**
+- Legend numbers no longer overlap, on screen or in images. Where two would collide, one is left out; its tick mark stays.
+
 **0.7.0 (2026-12-10)**
 - **Color set:** two more ready-made color sets chosen for color-blind readers (Viridis and Cividis, with matching two-sided versions), plus **Custom** colors typed as hex codes.
 - **Preview color vision:** see the map as it may look with red-blind, green-blind or blue-blind vision, or in grayscale. On screen only.

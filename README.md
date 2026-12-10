@@ -41,6 +41,9 @@ Boundaries are illustrative and do not imply any position on disputed territory.
 
 ## Changelog
 
+### v0.7.1 (2026-12-10)
+- Legend numbers no longer overlap: the two ends are placed first, then other numbers only where they fit (widths measured, 5 px apart). A skipped number keeps its tick mark; a two-sided middle value is also in the legend title. Applies on screen and in SVG/PNG exports
+
 ### v0.7.0 (2026-12-10)
 - "Color set" menu: Blue (default, unchanged), Viridis / Purple–orange, Cividis / Teal–brown, and Custom; labels follow One-sided / Two-sided
 - Custom colors: Low, High (and Middle for two-sided) as hex codes (3 or 6 digits) with a color picker beside each; invalid codes are flagged and ignored
