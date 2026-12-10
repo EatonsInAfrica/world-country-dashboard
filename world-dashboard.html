@@ -26,6 +26,7 @@
     --grid: #e7e7e7; --axis: #c2c2c2; --nodata: #e4e4e4; --accent: #257de0; --accent-ink: #1757ac;
     --header: #0e3d7e; --header-ink: #ffffff; --header-ink-2: #cce3fd;
     --warn-bg: #fff6e0; --warn-ink: #6b4a00; --info-bg: #eaf3fe; --info-ink: #0e3d7e; --err-ink: #b5272a;
+    --grp-tint: #f1f5fa; --grp-edge: #d9e3ef;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
@@ -33,6 +34,7 @@
       --grid: #303030; --axis: #474747; --nodata: #2e2e2e; --accent: #338ced; --accent-ink: #84b9f3;
       --header: #10233d; --header-ink: #efefef; --header-ink-2: #9dc8f7;
       --warn-bg: #2b2210; --warn-ink: #f2cf7a; --info-bg: #10233d; --info-ink: #b6d5f8; --err-ink: #f07a77;
+      --grp-tint: #131c27; --grp-edge: #26364a;
     }
   }
   :root[data-theme="dark"] {
@@ -40,6 +42,7 @@
     --grid: #303030; --axis: #474747; --nodata: #2e2e2e; --accent: #338ced; --accent-ink: #84b9f3;
     --header: #10233d; --header-ink: #efefef; --header-ink-2: #9dc8f7;
     --warn-bg: #2b2210; --warn-ink: #f2cf7a; --info-bg: #10233d; --info-ink: #b6d5f8; --err-ink: #f07a77;
+      --grp-tint: #131c27; --grp-edge: #26364a;
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--page); color: var(--ink);
@@ -80,8 +83,19 @@
   .btn:disabled { opacity: .45; cursor: not-allowed; }
   .btn.attn { background: #f2a600; color: #0b0b0b; } /* reference palette yellow; dark text for contrast */
   .btn.ghost { background: none; color: var(--accent-ink); border: 1px solid var(--axis); font-weight: 500; padding: 4px 9px; font-size: 12px; }
+  /* Settings in three groups: Data, Colors (tinted), Checks. Each group's extra settings open in its own second row. */
+  .groups { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+  .grp { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 8px 14px; padding: 10px 14px; border: 1px solid var(--grid); border-radius: 8px; }
+  .grp.g-colors { background: var(--grp-tint); border-color: var(--grp-edge); }
+  .grp-h { margin: 0; padding-top: 2px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink); }
+  .grp-h small { display: block; margin-top: 2px; font-size: 11px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--ink-2); }
+  .grp-body { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+  .grp .controls { margin-top: 0; }
+  .grp .controls.sub { padding-top: 10px; border-top: 1px dashed var(--axis); }
+  .grp .controls.sub:not(:has(> .field:not([hidden]))) { display: none; }
+  @media (max-width: 720px) { .grp { grid-template-columns: 1fr; } .grp-h small { display: inline; margin-left: 6px; } }
   .yearbox { display: inline-flex; gap: 4px; align-items: stretch; }
-  .yearbox select { width: auto; max-width: 240px; }
+  .yearbox select { width: auto; max-width: 300px; }
   .results { position: absolute; z-index: 20; top: 100%; left: 0; right: 0; max-height: 360px; overflow: auto;
              background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; margin-top: 2px; display: none; }
   .results div { padding: 6px 10px; cursor: pointer; border-bottom: 1px solid var(--grid); }
@@ -317,72 +331,99 @@
       </details>
     </div>
 
-    <div class="controls">
-      <div class="field"><label for="yearSel" id="yearLbl">Year</label>
-        <span class="yearbox">
-          <button class="btn ghost" id="yearPrev" type="button" title="One year earlier" aria-label="One year earlier" disabled>◀</button>
-          <select id="yearSel" title="Latest: each country's newest value. A year: each country's newest value from that year or up to 19 years before it (&quot;as of&quot;). Reported = countries with a value for that exact year; shown = countries on the map, including older values."><option value="">Latest</option></select>
-          <button class="btn ghost" id="yearNext" type="button" title="One year later" aria-label="One year later" disabled>▶</button>
-        </span>
-      </div>
-      <div class="field"><span class="lbl">Compare two years</span>
-        <div class="seg" id="cmp" style="align-self:flex-start"><button data-v="off" aria-pressed="true">Off</button><button data-v="on" aria-pressed="false">On</button></div>
-      </div>
-      <div class="field cmpopt" hidden><label for="fromSel">From year</label>
-        <select id="fromSel" style="width:auto; max-width:240px" title="The earlier year. Reported = countries with a value for that exact year."></select></div>
-      <div class="field cmpopt" hidden><label for="tol" title="If a country has no value for a chosen year, use its nearest value up to this many years away. 0 = exact years only.">Nearest within ± years</label>
-        <input type="number" id="tol" value="2" min="0" max="5" step="1" style="width:80px"></div>
-      <div class="field cmpopt" hidden><span class="lbl">Measure</span>
-        <div class="seg" id="measure"><button data-v="rate" aria-pressed="true" title="Change divided by the years between the two values actually used">Change per year</button><button data-v="abs" aria-pressed="false" title="Later value minus earlier value">Absolute change</button><button data-v="pct" aria-pressed="false" title="(Later − earlier) ÷ earlier × 100. Not possible when the earlier value is 0 or negative.">% change</button></div>
-      </div>
-      <div class="field"><span class="lbl">Color by</span>
-        <div class="seg" id="mode"><button data-v="value" aria-pressed="true">Value</button><button data-v="year" aria-pressed="false">Data year</button></div>
-      </div>
-      <div class="field"><span class="lbl">Colors</span>
-        <div class="seg" id="pal"><button data-v="seq" aria-pressed="true" title="Light to dark blue: low to high">One-sided</button><button data-v="div" aria-pressed="false" title="Blue below a middle value, red above, gray at the middle">Two-sided</button></div>
-      </div>
-      <div class="field divopt" hidden><label for="center">Middle value</label><input type="number" id="center" value="0" step="any" style="width:100px"></div>
-      <div class="field divopt" hidden><label for="limit">Range ± (blank = auto)</label><input type="number" id="limit" step="any" min="0" style="width:120px"></div>
-      <div class="field"><label for="colorSet">Color set</label>
-        <select id="colorSet" style="width:auto" title="Ready-made sets are chosen to stay readable for people with color-vision differences. Custom: type your own colors."></select></div>
-      <div class="field custopt" hidden><span class="lbl">Custom colors (hex, such as #1f77b4)</span>
-        <div class="custrow">
-          <span class="cust" id="custLo"><span class="lbl">Low</span><input type="color" aria-label="Low color: picker"><input type="text" aria-label="Low color: hex code" maxlength="7" spellcheck="false"></span>
-          <span class="cust" id="custMid"><span class="lbl">Middle</span><input type="color" aria-label="Middle color: picker"><input type="text" aria-label="Middle color: hex code" maxlength="7" spellcheck="false"></span>
-          <span class="cust" id="custHi"><span class="lbl">High</span><input type="color" aria-label="High color: picker"><input type="text" aria-label="High color: hex code" maxlength="7" spellcheck="false"></span>
+    <div class="groups">
+      <section class="grp g-data" aria-labelledby="gData">
+        <h3 class="grp-h" id="gData">Data<small>Which numbers</small></h3>
+        <div class="grp-body">
+          <div class="controls">
+          <div class="field"><label for="yearSel" id="yearLbl">Year</label>
+            <span class="yearbox">
+              <button class="btn ghost" id="yearPrev" type="button" title="One year earlier" aria-label="One year earlier" disabled>◀</button>
+              <select id="yearSel" title="Latest: each country's newest value. A year: each country's newest value from that year or up to 19 years before it (&quot;as of&quot;). Reported = countries with a value for that exact year; shown = countries on the map, including older values."><option value="">Latest</option></select>
+              <button class="btn ghost" id="yearNext" type="button" title="One year later" aria-label="One year later" disabled>▶</button>
+            </span>
+          </div>
+          <div class="field"><span class="lbl">Compare two years</span>
+            <div class="seg" id="cmp" style="align-self:flex-start"><button data-v="off" aria-pressed="true">Off</button><button data-v="on" aria-pressed="false">On</button></div>
+          </div>
+          <div class="field"><label for="showSel">Show</label>
+            <select id="showSel" style="width:auto; max-width:280px"><option value="">All countries</option></select>
+          </div>
+          </div>
+          <div class="controls sub">
+          <div class="field cmpopt" hidden><label for="fromSel">From year</label>
+            <select id="fromSel" style="width:auto; max-width:240px" title="The earlier year. Reported = countries with a value for that exact year."></select></div>
+          <div class="field cmpopt" hidden><label for="tol" title="If a country has no value for a chosen year, use its nearest value up to this many years away. 0 = exact years only.">Nearest within ± years</label>
+            <input type="number" id="tol" value="2" min="0" max="5" step="1" style="width:80px"></div>
+          <div class="field cmpopt" hidden><span class="lbl">Measure</span>
+            <div class="seg" id="measure"><button data-v="rate" aria-pressed="true" title="Change divided by the years between the two values actually used">Change per year</button><button data-v="abs" aria-pressed="false" title="Later value minus earlier value">Absolute change</button><button data-v="pct" aria-pressed="false" title="(Later − earlier) ÷ earlier × 100. Not possible when the earlier value is 0 or negative.">% change</button></div>
+          </div>
+          </div>
         </div>
-        <div class="cvdstrips" id="cvdStrips" aria-label="How these colors may look with color-vision differences"></div>
-      </div>
-      <div class="field"><label for="cvd" title="Shows the map and legend as they may look with a color-vision difference (simulated, full strength). Only on this screen: never in downloads or links.">Preview color vision</label>
-        <select id="cvd" style="width:auto">
-          <option value="off">Normal (no preview)</option>
-          <option value="protan">Red-blind (protanopia)</option>
-          <option value="deutan">Green-blind (deuteranopia)</option>
-          <option value="tritan">Blue-blind (tritanopia)</option>
-          <option value="gray">No color (grayscale)</option>
-        </select></div>
-      <div class="field"><span class="lbl">Scale</span>
-        <div class="seg" id="scale"><button data-v="linear" aria-pressed="true">Linear</button><button data-v="log" aria-pressed="false">Log</button><button data-v="rank" aria-pressed="false">Rank</button><button data-v="steps" aria-pressed="false" title="Group countries into a set number of color bands">Steps</button></div>
-      </div>
-      <div class="field stepopt" hidden><label for="steps" title="How many color bands (2–12). Beyond about 9, neighboring shades are hard to tell apart.">Steps</label>
-        <input type="number" id="steps" value="7" min="2" max="12" step="1" style="width:70px"></div>
-      <div class="field stepopt" hidden><span class="lbl">Breaks</span>
-        <div class="seg" id="breaks"><button data-v="quantile" aria-pressed="true" title="Each band holds about the same number of countries (quantiles)">Equal counts</button><button data-v="equal" aria-pressed="false" title="Each band covers the same span of values">Equal ranges</button><button data-v="nice" aria-pressed="false" title="Equal ranges with boundaries at tidy round numbers">Rounded</button></div>
-      </div>
-      <div class="field"><span class="lbl">Stripe old data</span>
-        <div class="seg" id="hatch"><button data-v="on" aria-pressed="true">On</button><button data-v="off" aria-pressed="false">Off</button></div>
-      </div>
-      <div class="field"><label for="showSel">Show</label>
-        <select id="showSel" style="width:auto; max-width:280px"><option value="">All countries</option></select>
-      </div>
-      <div class="field"><span class="lbl">Flag outliers</span>
-        <div class="seg" id="outliers"><button data-v="off" aria-pressed="true">Off</button><button data-v="on" aria-pressed="false">On</button></div>
-      </div>
-      <div class="field outopt" hidden><label for="outK" title="Distance from the median in robust standard deviations (1.4826 × MAD)">Threshold (robust z)</label>
-        <input type="number" id="outK" value="3" step="0.5" min="1" style="width:90px"></div>
-      <div class="field outopt" hidden><span class="lbl">Compare each country with</span>
-        <div class="seg" id="outScope"><button data-v="world" aria-pressed="true">World</button><button data-v="region" aria-pressed="false">Its region</button></div>
-      </div>
+      </section>
+      <section class="grp g-colors" aria-labelledby="gColors">
+        <h3 class="grp-h" id="gColors">Colors<small>How they are drawn</small></h3>
+        <div class="grp-body">
+          <div class="controls">
+          <div class="field"><span class="lbl">Color by</span>
+            <div class="seg" id="mode"><button data-v="value" aria-pressed="true">Value</button><button data-v="year" aria-pressed="false">Data year</button></div>
+          </div>
+          <div class="field"><span class="lbl">Colors</span>
+            <div class="seg" id="pal"><button data-v="seq" aria-pressed="true" title="Light to dark blue: low to high">One-sided</button><button data-v="div" aria-pressed="false" title="Blue below a middle value, red above, gray at the middle">Two-sided</button></div>
+          </div>
+          <div class="field"><label for="colorSet">Color set</label>
+            <select id="colorSet" style="width:auto" title="Ready-made sets are chosen to stay readable for people with color-vision differences. Custom: type your own colors."></select></div>
+          <div class="field"><span class="lbl">Scale</span>
+            <div class="seg" id="scale"><button data-v="linear" aria-pressed="true">Linear</button><button data-v="log" aria-pressed="false">Log</button><button data-v="rank" aria-pressed="false">Rank</button><button data-v="steps" aria-pressed="false" title="Group countries into a set number of color bands">Steps</button></div>
+          </div>
+          <div class="field"><span class="lbl">Stripe old data</span>
+            <div class="seg" id="hatch"><button data-v="on" aria-pressed="true">On</button><button data-v="off" aria-pressed="false">Off</button></div>
+          </div>
+          </div>
+          <div class="controls sub">
+          <div class="field divopt" hidden><label for="center">Middle value</label><input type="number" id="center" value="0" step="any" style="width:100px"></div>
+          <div class="field divopt" hidden><label for="limit">Range ± (blank = auto)</label><input type="number" id="limit" step="any" min="0" style="width:120px"></div>
+          <div class="field stepopt" hidden><label for="steps" title="How many color bands (2–12). Beyond about 9, neighboring shades are hard to tell apart.">Steps</label>
+            <input type="number" id="steps" value="7" min="2" max="12" step="1" style="width:70px"></div>
+          <div class="field stepopt" hidden><span class="lbl">Breaks</span>
+            <div class="seg" id="breaks"><button data-v="quantile" aria-pressed="true" title="Each band holds about the same number of countries (quantiles)">Equal counts</button><button data-v="equal" aria-pressed="false" title="Each band covers the same span of values">Equal ranges</button><button data-v="nice" aria-pressed="false" title="Equal ranges with boundaries at tidy round numbers">Rounded</button></div>
+          </div>
+          <div class="field custopt" hidden><span class="lbl">Custom colors (hex, such as #1f77b4)</span>
+            <div class="custrow">
+              <span class="cust" id="custLo"><span class="lbl">Low</span><input type="color" aria-label="Low color: picker"><input type="text" aria-label="Low color: hex code" maxlength="7" spellcheck="false"></span>
+              <span class="cust" id="custMid"><span class="lbl">Middle</span><input type="color" aria-label="Middle color: picker"><input type="text" aria-label="Middle color: hex code" maxlength="7" spellcheck="false"></span>
+              <span class="cust" id="custHi"><span class="lbl">High</span><input type="color" aria-label="High color: picker"><input type="text" aria-label="High color: hex code" maxlength="7" spellcheck="false"></span>
+            </div>
+            <div class="cvdstrips" id="cvdStrips" aria-label="How these colors may look with color-vision differences"></div>
+          </div>
+          </div>
+        </div>
+      </section>
+      <section class="grp g-check" aria-labelledby="gCheck">
+        <h3 class="grp-h" id="gCheck">Checks<small>Before you share</small></h3>
+        <div class="grp-body">
+          <div class="controls">
+          <div class="field"><span class="lbl">Flag outliers</span>
+            <div class="seg" id="outliers"><button data-v="off" aria-pressed="true">Off</button><button data-v="on" aria-pressed="false">On</button></div>
+          </div>
+          <div class="field"><label for="cvd" title="Shows the map and legend as they may look with a color-vision difference (simulated, full strength). Only on this screen: never in downloads or links.">Preview color vision</label>
+            <select id="cvd" style="width:auto">
+              <option value="off">Normal (no preview)</option>
+              <option value="protan">Red-blind (protanopia)</option>
+              <option value="deutan">Green-blind (deuteranopia)</option>
+              <option value="tritan">Blue-blind (tritanopia)</option>
+              <option value="gray">No color (grayscale)</option>
+            </select></div>
+          </div>
+          <div class="controls sub">
+          <div class="field outopt" hidden><label for="outK" title="Distance from the median in robust standard deviations (1.4826 × MAD)">Threshold (robust z)</label>
+            <input type="number" id="outK" value="3" step="0.5" min="1" style="width:90px"></div>
+          <div class="field outopt" hidden><span class="lbl">Compare each country with</span>
+            <div class="seg" id="outScope"><button data-v="world" aria-pressed="true">World</button><button data-v="region" aria-pressed="false">Its region</button></div>
+          </div>
+          </div>
+        </div>
+      </section>
     </div>
     <div id="current" aria-live="polite"><span class="lbl">Now showing</span><span id="currentName">—</span><code id="currentCode"></code>
       <span style="margin-left:auto; display:inline-flex; gap:6px; flex-wrap:wrap">

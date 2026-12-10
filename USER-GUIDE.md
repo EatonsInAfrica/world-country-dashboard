@@ -71,7 +71,13 @@ You have now read a map properly: what it shows, how many countries it covers, a
 
 ### Change how the colors work
 
-The settings are in the row under the tabs. Some settings appear only when they apply. *Middle value* and *Range ±* appear with Two-sided colors, the hex boxes appear with *Color set: Custom*, and *Threshold* and *Compare each country with* appear with Flag outliers on.
+The settings are below the search box (on the other two tabs, below that tab's own boxes), in three groups:
+
+- **Data** (which numbers): Year, Compare two years and Show.
+- **Colors** (how they are drawn, on a tinted background): Color by, Colors, Color set, Scale and Stripe old data.
+- **Checks** (before you share): Flag outliers and Preview color vision.
+
+Some settings appear only when they apply, always in a second row inside their own group, below a dashed line: *From year*, *Nearest within ± years* and *Measure* when comparing two years; *Middle value* and *Range ±* with Two-sided colors; *Steps* and *Breaks* with Scale: Steps; the hex boxes with *Color set: Custom*; and *Threshold* and *Compare each country with* with Flag outliers on.
 
 | Setting | Use it when |
 |---|---|
@@ -169,7 +175,7 @@ With *Custom*, a row of small strips under the hex boxes shows your colors the s
 
 ### Look at an earlier year
 
-The **Year** control is the first setting in the row under the tabs. It starts on **Latest**.
+The **Year** control is the first setting in the **Data** group, under the search box. It starts on **Latest**.
 
 1. **Wait a moment after the map appears.** The dashboard then downloads the statistic's full history (from 1960) in the background. Until it arrives, the list reads *Loading years…*.
 2. **Open the Year list and pick a year.** The list offers only years with data for this statistic, newest first. Each entry has two counts, for example `2015 · 87 reported, 165 shown`:
@@ -477,6 +483,10 @@ These were built while developing the dashboard. Each one includes what to watch
 ## What's new
 
 The newest version is first.
+
+**0.8.1 (2026-12-10)**
+- Settings are now in three labeled groups: **Data**, **Colors** (tinted) and **Checks**. Settings that appear only when needed open in a second row inside their own group, so the rest stays in place.
+- Guide: [Change how the colors work](#change-how-the-colors-work) describes the groups.
 
 **0.8.0 (2026-12-10)**
 - **Scale → Steps:** color countries in 2 to 12 bands (default 7), with boundaries by equal counts, equal ranges or rounded numbers. It works with One-sided and Two-sided colors; two-sided bands never straddle the middle value.

@@ -43,6 +43,10 @@ Boundaries are illustrative and do not imply any position on disputed territory.
 
 ## Changelog
 
+### v0.8.1 (2026-12-10)
+- Settings regrouped into three labeled bands: Data (Year, Compare two years, Show), Colors (Color by, Colors, Color set, Scale, Stripe old data; tinted background) and Checks (Flag outliers, Preview color vision). Conditional settings open in a second row inside their own band (hidden when empty, via CSS `:has`); headings stack above the controls below 720 px
+- Year menu widened to 300 px so "reported, shown" counts are not cut off
+
 ### v0.8.0 (2026-12-10)
 - Scale → Steps with "Steps" (2–12, default 7) and "Breaks" (Equal counts / Equal ranges / Rounded); with Two-sided colors only Steps is offered
 - Legend: one equal-width box per band with boundary labels (overlap rule as in v0.7.1), on screen and in exports
